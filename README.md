@@ -23,8 +23,7 @@ wie AGPMan über „Zum Home-Bildschirm“ ganz ohne Adressleiste startet.
 ### Lokal spielen
 
 Das ganze Spiel steckt in einer einzigen Datei, `index.html`, ohne weitere
-Abhängigkeiten. Auch das AGP-Logo ist direkt darin eingebettet. Am Computer reicht
-ein Doppelklick, und sie öffnet sich im Browser.
+Abhängigkeiten.
 
 > **Hinweis für iPhone/iPad:** Wenn du die Datei in der Dateien-App, in Mail oder
 > in einem Messenger antippst, zeigt iOS sie nur in der Schnellvorschau an. Die
