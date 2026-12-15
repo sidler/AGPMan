@@ -1796,71 +1796,129 @@ function mount(container) {
 
   function drawBlock(s, theme) {
     const { x, y, w, h } = s;
-    const v = hash(s.seed) > 0.5;
+    const v = hash(s.seed) > 0.5;   // zwei Varianten je Theme
+    const vg = (y0, y1, ...cols) => { const g = ctx.createLinearGradient(0, y0, 0, y1); cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c)); return g; };
+    const hg = (x0, x1, ...cols) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c)); return g; };
+    // Kontaktschatten am Boden
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x + w / 2 + 3, y + h + 1, w / 2 + 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     if (theme === 0) {
       if (v) {
-        // Aktenschrank
-        ctx.fillStyle = '#94a3b8';
-        rr(x, y, w, h + 6, 3); ctx.fill();
-        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.stroke();
-        const n = Math.max(1, Math.round(h / 22));
+        // Aktenschrank aus Blech: Licht von links, Schubladen mit Kante, Griff und Etikett
+        ctx.fillStyle = hg(x, x + w, '#e2e8f0', '#a8b4c6', '#7c8aa0');
+        rr(x, y, w, h + 4, 3); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.25)'; ctx.fillRect(x + w - 5, y + 3, 5, h);          // Seitenwand
+        ctx.fillStyle = vg(y, y + 4, '#f8fafc', '#cbd5e1'); rr(x, y, w, 4, 2); ctx.fill();     // Deckel
+        const n = Math.max(1, Math.round(h / 22)), dh = (h - 6) / n;
         for (let i = 0; i < n; i++) {
-          const dy = y + 3 + i * (h / n);
-          ctx.strokeStyle = '#64748b';
-          ctx.strokeRect(x + 4, dy, w - 8, h / n - 4);
-          ctx.fillStyle = '#334155';
-          rr(x + w / 2 - 6, dy + h / n / 2 - 4, 12, 3, 1.5); ctx.fill();
+          const dy = y + 5 + i * dh;
+          ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x + 4, dy, w - 11, 1.2);      // Kante oben im Licht
+          ctx.fillStyle = 'rgba(30,41,59,0.45)'; ctx.fillRect(x + 4, dy + dh - 2.5, w - 11, 1.5); // Fuge unten
+          const cx = x + (w - 5) / 2, hy = dy + dh * 0.55;
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(cx - 6, dy + dh * 0.2, 12, Math.min(5, dh * 0.22));   // Etikett
+          ctx.fillStyle = 'rgba(15,23,42,0.35)'; rr(cx - 7, hy + 1.5, 14, 3.5, 1.5); ctx.fill();
+          ctx.fillStyle = vg(hy, hy + 3.5, '#f1f5f9', '#64748b'); rr(cx - 7, hy, 14, 3.5, 1.5); ctx.fill();   // Griff
         }
+        ctx.fillStyle = '#334155'; ctx.fillRect(x + 2, y + h - 1, w - 4, 3);                   // Sockel
       } else {
-        // Kartonstapel
-        const n = Math.max(1, Math.round(h / 20));
-        const bh = h / n;
-        for (let i = 0; i < n; i++) {
-          const by = y + i * bh;
-          ctx.fillStyle = i % 2 ? '#c08a4e' : '#d4a067';
-          ctx.fillRect(x + (i % 2 ? 2 : 0), by, w - 2, bh);
-          ctx.strokeStyle = '#7c4a1e'; ctx.lineWidth = 1;
-          ctx.strokeRect(x + (i % 2 ? 2 : 0), by, w - 2, bh);
-          ctx.fillStyle = 'rgba(255,255,255,0.75)';
-          ctx.fillRect(x + w / 2 - 8, by + bh / 2 - 3, 16, 6);
+        // Umzugskartons: Kraftpapier, Klebeband, Griffloch, Etikett
+        const n = Math.max(1, Math.round(h / 22)), bh = h / n;
+        for (let i = n - 1; i >= 0; i--) {
+          const by = y + i * bh, ox = (hash(s.seed + i) - 0.5) * 4, bw = w - 2;
+          ctx.fillStyle = hg(x + ox, x + ox + bw, '#e0b47c', '#c8935a', '#a8743f');
+          ctx.fillRect(x + ox, by, bw, bh);
+          ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + ox, by + bh - 1.5, bw, 1.5);
+          ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + ox, by, bw, 1);
+          ctx.fillStyle = 'rgba(214,180,120,0.8)'; ctx.fillRect(x + ox + bw / 2 - 3, by, 6, Math.min(8, bh * 0.4));   // Klebeband
+          if (bh > 16) { ctx.fillStyle = '#5b3a1a'; rr(x + ox + bw * 0.62, by + bh * 0.3, 10, 3.5, 1.75); ctx.fill(); }   // Griffloch
+          ctx.fillStyle = '#fafaf9'; ctx.fillRect(x + ox + 5, by + bh * 0.5, 14, Math.min(8, bh * 0.35));                 // Etikett
+          ctx.fillStyle = 'rgba(30,41,59,0.5)'; ctx.fillRect(x + ox + 7, by + bh * 0.5 + 2.5, 9, 1);
         }
       }
     } else if (theme === 1) {
-      // Server-Rack
-      ctx.fillStyle = '#111827';
-      rr(x, y, w, h + 6, 3); ctx.fill();
-      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
-      for (let u = 0; y + 5 + u * 9 < y + h - 4; u++) {
-        const yy = y + 5 + u * 9;
-        ctx.fillStyle = '#1f2937';
-        ctx.fillRect(x + 4, yy, w - 8, 7);
-        const on = Math.sin(time * (3 + hash(s.seed + u) * 5) + u) > 0;
-        ctx.fillStyle = on ? '#22c55e' : '#14532d';
-        ctx.fillRect(x + w - 10, yy + 2, 3, 3);
-        ctx.fillStyle = on && hash(s.seed * 3 + u) > 0.8 ? '#ef4444' : '#1e3a8a';
-        ctx.fillRect(x + w - 16, yy + 2, 3, 3);
+      if (v) {
+        // Server-Rack: Rahmen mit Licht von links, Einschübe mit Lüftung und LEDs, Glastür-Spiegelung
+        ctx.fillStyle = hg(x, x + w, '#334155', '#1e293b', '#0f172a');
+        rr(x, y, w, h + 4, 3); ctx.fill();
+        ctx.fillStyle = vg(y, y + 4, '#64748b', '#334155'); rr(x, y, w, 4, 2); ctx.fill();
+        for (let u = 0; y + 6 + u * 9 < y + h - 4; u++) {
+          const yy = y + 6 + u * 9;
+          ctx.fillStyle = vg(yy, yy + 7, '#374151', '#111827'); ctx.fillRect(x + 4, yy, w - 8, 7);
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 4, yy, w - 8, 1);
+          ctx.fillStyle = '#030712'; for (let i = x + 7; i < x + w - 22; i += 3) ctx.fillRect(i, yy + 2.5, 1.5, 2.5);
+          const on = Math.sin(time * (3 + hash(s.seed + u) * 5) + u) > 0;
+          ctx.fillStyle = on ? '#22c55e' : '#14532d'; ctx.fillRect(x + w - 10, yy + 2, 3, 3);
+          ctx.fillStyle = on && hash(s.seed * 3 + u) > 0.8 ? '#ef4444' : '#1d4ed8'; ctx.fillRect(x + w - 16, yy + 2, 3, 3);
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + 4); ctx.lineTo(x + w * 0.45, y + 4); ctx.lineTo(x + w * 0.15, y + h); ctx.lineTo(x + 3, y + h); ctx.lineTo(x + 3, y + h * 0.6); ctx.fill();
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5; rr(x, y, w, h + 4, 3); ctx.stroke();
+      } else {
+        // Klimagerät: helles Gehäuse, drehender Lüfter hinter Gitter, Display mit Temperatur
+        ctx.fillStyle = hg(x, x + w, '#f1f5f9', '#cbd5e1', '#94a3b8');
+        rr(x, y, w, h + 4, 3); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.2)'; ctx.fillRect(x + w - 4, y + 3, 4, h);
+        ctx.fillStyle = '#0f172a'; rr(x + 5, y + 4, 22, 9, 2); ctx.fill();
+        ctx.font = '700 7px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#38bdf8'; ctx.fillText('21°C', x + 7, y + 8.8);
+        const r = Math.min(w * 0.36, (h - 18) / 2), fx = x + w / 2 - 1, fy = y + 16 + r;
+        if (r > 5) {
+          ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
+          ctx.save(); ctx.translate(fx, fy); ctx.rotate(time * 14);
+          ctx.fillStyle = '#64748b';
+          for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.beginPath(); ctx.ellipse(r * 0.45, 0, r * 0.45, r * 0.17, 0.5, 0, Math.PI * 2); ctx.fill(); }
+          ctx.restore();
+          ctx.strokeStyle = 'rgba(203,213,225,0.8)'; ctx.lineWidth = 0.8;
+          ctx.beginPath(); for (const k of [0.35, 0.7, 1]) { ctx.moveTo(fx + r * k, fy); ctx.arc(fx, fy, r * k, 0, Math.PI * 2); } ctx.stroke();
+          ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(fx, fy, r * 0.15, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(30,41,59,0.5)';
+        for (let i = x + 6; i < x + w - 8; i += 4) ctx.fillRect(i, y + h - 5, 2, 4);
       }
     } else if (theme === 2) {
-      // Aktenstapel
-      const cols = ['#1d4ed8', '#b91c1c', '#15803d', '#a16207', INDIGO];
-      for (let yy = y, i = 0; yy < y + h; yy += 7, i++) {
-        ctx.fillStyle = cols[Math.floor(hash(s.seed + i) * cols.length)];
-        const off = (hash(s.seed + i * 3) - 0.5) * 6;
-        ctx.fillRect(x + off, yy, w, 7);
-        ctx.fillStyle = '#fafaf9';
-        ctx.fillRect(x + off + 3, yy + 1.5, w - 6, 2);
+      if (v) {
+        // liegende Ordner gestapelt: Deckel mit Verlauf, Seitenblock, leicht versetzt
+        const cols = [['#3b82f6', '#1e3a8a'], ['#ef4444', '#7f1d1d'], ['#22c55e', '#14532d'], ['#eab308', '#713f12'], ['#818cf8', '#3730a3']];
+        for (let yy = y, i = 0; yy < y + h; yy += 8, i++) {
+          const c = cols[Math.floor(hash(s.seed + i) * cols.length)], off = (hash(s.seed + i * 3) - 0.5) * 6;
+          ctx.fillStyle = vg(yy, yy + 8, c[0], c[1]); rr(x + off, yy, w, 8, 1.5); ctx.fill();
+          ctx.fillStyle = '#f5f0e1'; ctx.fillRect(x + off + 6, yy + 2, w - 8, 4);
+          ctx.fillStyle = 'rgba(120,90,40,0.35)'; ctx.fillRect(x + off + 6, yy + 3.5, w - 8, 0.6);
+          ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + off + 1, yy + 0.5, w - 2, 0.8);
+        }
+      } else {
+        // Archivkartons mit Deckel, Griffloch und Jahreszahl
+        const n = Math.max(1, Math.round(h / 24)), bh = h / n;
+        for (let i = n - 1; i >= 0; i--) {
+          const by = y + i * bh, ox = (hash(s.seed + i * 5) - 0.5) * 4;
+          ctx.fillStyle = hg(x + ox, x + ox + w, '#f5f5f4', '#d6d3d1', '#a8a29e'); ctx.fillRect(x + ox, by, w, bh);
+          ctx.fillStyle = vg(by, by + 5, '#e7e5e4', '#a8a29e'); ctx.fillRect(x + ox - 1, by, w + 2, Math.min(5, bh * 0.25));   // Deckel
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + ox, by + Math.min(5, bh * 0.25), w, 1);
+          if (bh > 14) { ctx.fillStyle = '#44403c'; rr(x + ox + w / 2 - 6, by + bh * 0.38, 12, 3.5, 1.75); ctx.fill(); }
+          ctx.font = '700 7px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#57534e'; ctx.fillText(String(2019 + Math.floor(hash(s.seed + i) * 7)), x + ox + w / 2, by + bh * 0.72);
+          ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x + ox, by + bh - 1, w, 1);
+        }
       }
     } else {
-      // Code-Block
-      ctx.fillStyle = '#0f172a';
+      // Code-Block: dunkles Glas, leuchtender Rand, Symbol mit Glühen, Zeilen in Syntaxfarben
+      ctx.fillStyle = vg(y, y + h, '#0b3a20', '#031a0c');
       rr(x, y, w, h + 6, 6); ctx.fill();
-      ctx.strokeStyle = GREEN; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; rr(x + 3, y + 2, w - 6, 2, 1); ctx.fill();
+      ctx.shadowColor = GREEN; ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2; rr(x, y, w, h + 6, 6); ctx.stroke();
       ctx.font = '900 18px ui-monospace, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#4ade80';
-      ctx.fillText(v ? '{ }' : '</>', x + w / 2, y + Math.min(h / 2, 20));
-      ctx.fillStyle = 'rgba(34,197,94,0.35)';
-      for (let yy = y + 34; yy < y + h - 4; yy += 8) ctx.fillRect(x + 8, yy, (w - 16) * (0.4 + hash(s.seed + yy) * 0.6), 3);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillText(v ? '{ }' : '</>', x + w / 2, y + Math.min(h / 2, 18));
+      ctx.shadowBlur = 0;
+      const TOK = ['#86efac', '#38bdf8', '#facc15', '#f472b6'];
+      for (let yy = y + 32, r = 0; yy < y + h - 4; yy += 8, r++) {
+        const ind = Math.floor(hash(s.seed + r * 3) * 2) * 6;
+        ctx.fillStyle = TOK[Math.floor(hash(s.seed + yy) * TOK.length)]; ctx.globalAlpha = 0.6;
+        rr(x + 8 + ind, yy, (w - 16 - ind) * (0.4 + hash(s.seed + yy) * 0.6), 3, 1.5); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
   }
 
