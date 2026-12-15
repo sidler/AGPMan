@@ -22,8 +22,9 @@ wie AGPMan über „Zum Home-Bildschirm“ ganz ohne Adressleiste startet.
 
 ### Lokal spielen
 
-Das ganze Spiel steckt in einer einzigen Datei, `index.html`, ohne weitere
-Abhängigkeiten.
+Das Spiel besteht aus zwei Dateien ohne weitere Abhängigkeiten: `agpman.js` (das Spiel)
+und `index.html` (die Seite drumherum). Beide in denselben Ordner legen und
+`index.html` im Browser öffnen.
 
 > **Hinweis für iPhone/iPad:** Wenn du die Datei in der Dateien-App, in Mail oder
 > in einem Messenger antippst, zeigt iOS sie nur in der Schnellvorschau an. Die
@@ -69,6 +70,27 @@ Mängelzettel und Exploits kannst du mit einem Haken abfangen.
   - Level 15: **Der Prüfer**: drei Phasen mit Mängelzettel-Regen.
   - Danach kehren die Bosse stärker und schneller zurück.
 - Der Rekord wird im Browser gespeichert.
+
+## In andere Apps einbinden
+
+`agpman.js` zeichnet das Spiel in einen beliebigen Container. Der Container braucht
+eine feste Größe, das Spiel füllt ihn aus und passt sich an, wenn er sich ändert.
+
+```html
+<div id="agpman" style="width: 800px; height: 450px"></div>
+<script src="agpman.js"></script>
+<script>
+  const game = AGPMan.mount(document.getElementById('agpman'));
+  // später, z.B. beim Verlassen der Seite in einer SPA:
+  // game.destroy();
+</script>
+```
+
+- Die Tastatur steuert das Spiel nur, solange es den Fokus hat (Klick oder Tipp ins Spiel).
+  Klickt man woanders hin, pausiert es.
+- Der Vollbild-Knopf schaltet nur den Container auf Vollbild.
+- Mehrere Instanzen auf einer Seite sind möglich; Rekord und Ton-Einstellung teilen sie
+  sich über `localStorage`.
 
 ## Veröffentlichen (GitHub Pages)
 
