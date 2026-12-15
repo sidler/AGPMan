@@ -1338,6 +1338,27 @@ function mount(container) {
     'git commit -m "fix: close audit finding"',
   ];
 
+  // 7-Segment-Ziffer: leuchtende Segmente rot mit Schein, die übrigen ganz schwach sichtbar
+  const SEG7 = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];   // Bits: a b c d e f g
+  function seg7(x, y, w, h, d) {
+    const t = Math.max(1.4, w * 0.2), m = h / 2, on = SEG7[d] || 0;
+    // Segment als Sechseck: waagrecht (a, g, d) oder senkrecht (b, c, e, f)
+    const hz = (sx, sy) => { ctx.moveTo(sx + t / 2, sy); ctx.lineTo(sx + t, sy - t / 2); ctx.lineTo(sx + w - t, sy - t / 2); ctx.lineTo(sx + w - t / 2, sy); ctx.lineTo(sx + w - t, sy + t / 2); ctx.lineTo(sx + t, sy + t / 2); ctx.closePath(); };
+    const vt = (sx, sy) => { ctx.moveTo(sx, sy + t / 2); ctx.lineTo(sx + t / 2, sy + t); ctx.lineTo(sx + t / 2, sy + m - t); ctx.lineTo(sx, sy + m - t / 2); ctx.lineTo(sx - t / 2, sy + m - t); ctx.lineTo(sx - t / 2, sy + t); ctx.closePath(); };
+    const segs = [
+      () => hz(x, y + t / 2), () => vt(x + w - t / 2, y), () => vt(x + w - t / 2, y + m - t / 2),
+      () => hz(x, y + h - t / 2), () => vt(x + t / 2, y + m - t / 2), () => vt(x + t / 2, y), () => hz(x, y + m),
+    ];
+    for (const lit of [false, true]) {
+      ctx.beginPath();
+      segs.forEach((f, i) => { if (!!(on & (1 << i)) === lit) f(); });
+      if (lit) { ctx.fillStyle = '#ff4d4d'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 4; }
+      else { ctx.fillStyle = 'rgba(239,68,68,0.08)'; ctx.shadowBlur = 0; }
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+  }
+
   // Mondphase 0..1 (0 = Neumond, 0.5 = Vollmond) aus dem mittleren synodischen Monat ab dem Neumond am 6.1.2000.
   // ponytail: mittlere Phase, weicht bis ca. einen Tag ab; reicht für die Hintergrundkulisse
   function moonPhase() {
@@ -1554,6 +1575,46 @@ function mount(container) {
         ctx.fillStyle = '#1e293b'; ctx.fillRect(x - 34, 14, 68, 5);
         ctx.fillStyle = '#e0f2fe'; ctx.fillRect(x - 30, 18, 60, 2);
       }
+      // rote LED-Uhr, wie sie in Serverräumen hängt: echte Uhrzeit als 7-Segment-Anzeige, Doppelpunkt blinkt
+      const ux = viewW - 120, py = 100, now = new Date();
+      // Abhängung: Deckenplatte und zwei dünne Stangen
+      ctx.fillStyle = '#273449'; ctx.fillRect(ux - 20, 16, 40, 3);
+      ctx.fillStyle = '#334155'; ctx.fillRect(ux - 16, 19, 1.5, py - 19); ctx.fillRect(ux + 14.5, 19, 1.5, py - 19);
+      // Gehäuse: Metall mit Lichtkante oben
+      const hw = 70, hh = 28, hx = ux - hw / 2;
+      const hg = ctx.createLinearGradient(0, py, 0, py + hh);
+      hg.addColorStop(0, '#3b4a61'); hg.addColorStop(0.12, '#1f2937'); hg.addColorStop(1, '#0b1220');
+      ctx.fillStyle = hg; rr(hx, py, hw, hh, 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+      // Anzeigefenster, rot getönt
+      const wx = hx + 4, wy = py + 4, ww = hw - 8, wh = hh - 8;
+      ctx.fillStyle = '#1a0405'; rr(wx, wy, ww, wh, 2); ctx.fill();
+      // Ziffern
+      const h2 = n => String(n).padStart(2, '0');
+      const str = h2(now.getHours()) + h2(now.getMinutes());
+      const dw = 9, dh = 14, gap = 3.5, colW = 5;
+      let dx = ux - (dw * 4 + gap * 3 + colW) / 2;
+      ctx.save();
+      ctx.translate(0, py + hh / 2 - dh / 2);
+      ctx.transform(1, 0, -0.08, 1, dh * 0.04, 0);   // leicht kursiv wie echte LED-Ziffern
+      for (let i = 0; i < 4; i++) {
+        seg7(dx, 0, dw, dh, +str[i]);
+        dx += dw + gap + (i === 1 ? colW : 0);
+        if (i === 1 && now.getMilliseconds() < 500) {
+          ctx.fillStyle = '#ff4d4d'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 4;
+          const cx2 = dx - colW / 2 - gap / 2;
+          ctx.fillRect(cx2 - 0.9, dh * 0.3, 1.8, 1.8); ctx.fillRect(cx2 - 0.9, dh * 0.66, 1.8, 1.8);
+          ctx.shadowBlur = 0;
+        }
+      }
+      ctx.restore();
+      // Glas: schräger Lichtreflex
+      ctx.save();
+      rr(wx, wy, ww, wh, 2); ctx.clip();
+      const gg = ctx.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
+      gg.addColorStop(0, 'rgba(255,255,255,0.1)'); gg.addColorStop(0.45, 'rgba(255,255,255,0.03)'); gg.addColorStop(0.46, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gg; ctx.fillRect(wx, wy, ww, wh);
+      ctx.restore();
     } else if (theme === 2) {
       // Archiv mit Regalen voller Ordner
       const p1 = cx * 0.35;
@@ -1992,9 +2053,14 @@ function mount(container) {
       const cmd = ['$ git push', '$ npm test', '$ audit', '$ deploy'][Math.floor(hash(s.seed + 2) * 4)];
       ctx.font = '700 8px ui-monospace, Menlo, Consolas, monospace';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#4ade80';
-      ctx.fillText(cmd, x + 5, y + 10.5);
-      if (time % 1 < 0.5) ctx.fillRect(x + 6 + ctx.measureText(cmd).width, y + 7, 4, 7);
+      // Prompt mit der echten Uhrzeit davor, wie in vielen Shells
+      const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ' ';
+      const tw = ctx.measureText(hm).width;
+      const line = tw + ctx.measureText(cmd).width + 12 < w ? cmd : '$';   // schmales Fenster: leerer Prompt
+      const cw = ctx.measureText(line).width;
+      ctx.fillStyle = '#64748b'; ctx.fillText(hm, x + 5, y + 10.5);
+      ctx.fillStyle = '#4ade80'; ctx.fillText(line, x + 5 + tw, y + 10.5);
+      if (time % 1 < 0.5) ctx.fillRect(x + 6 + tw + cw + (line === '$' ? 2 : 0), y + 7, 4, 7);
     }
   }
 
