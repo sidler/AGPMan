@@ -1713,7 +1713,8 @@ function mount(container) {
 
     // Beine: Laufzyklus mit Kniebeugung, im Sprung ein Bein angezogen
     const legPose = i => {
-      if (airborne) return i ? [0.55, -0.55] : [-0.25, -0.65];
+      // Sprung: Unterschenkel nur leicht gebeugt, sonst verdeckt der Stiefel ihn und der Fuß wirkt abgelöst
+      if (airborne) return i ? [0.5, 0.3] : [-0.3, -0.5];
       if (!moving) return i ? [0.14, 0.1] : [-0.14, -0.1];
       const ph = run + i * Math.PI;
       const th = Math.sin(ph) * 0.6;
@@ -1722,7 +1723,7 @@ function mount(container) {
     for (const i of [1, 0]) {                         // abgewandtes Bein zuerst
       const [t1, t2] = legPose(i);
       const f = limb(i ? 3.2 : -2.8, -13.5, t1, 6.4, t2, 6.6, 5.2, 4.4, i ? INDIGO_D : '#3730a3', 3);
-      boot(f, moving || airborne ? t2 * 0.35 : 0);
+      boot(f, airborne ? 0.25 : moving ? t2 * 0.35 : 0);   // in der Luft zeigen die Zehen leicht nach unten
     }
 
     // Arme: Oberarm + Unterarm, schwingen gegenläufig zu den Beinen
