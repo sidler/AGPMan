@@ -2340,70 +2340,163 @@ function mount(container) {
       // Glitch-Versatz
       const gx = (b.mode !== 'hover' || Math.sin(t * 17) > 0.9) ? (Math.random() - 0.5) * 8 : 0;
       ctx.translate(gx, 0);
-      ctx.fillStyle = 'rgba(162,28,175,0.25)';
-      ctx.beginPath(); ctx.arc(0, 0, 34 + Math.sin(t * 4) * 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1e1b2e';
-      ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#d946ef'; ctx.lineWidth = 2.5; ctx.stroke();
-      // Hörner
-      ctx.fillStyle = '#1e1b2e';
-      for (const s of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(s * 12, -20); ctx.lineTo(s * 22, -34); ctx.lineTo(s * 20, -16); ctx.fill();
+      // pulsierende Aura
+      const ar = 38 + Math.sin(t * 4) * 4;
+      const aura = ctx.createRadialGradient(0, 0, 18, 0, 0, ar);
+      aura.addColorStop(0, 'rgba(217,70,239,0.45)'); aura.addColorStop(1, 'rgba(162,28,175,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(0, 0, ar, 0, Math.PI * 2); ctx.fill();
+      // Glitch: farbige Geisterbilder (Cyan/Magenta) neben der Kugel
+      if (gx) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(34,211,238,0.35)';
+        ctx.beginPath(); ctx.arc(-gx * 0.8 - 3, 0, 25, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(236,72,153,0.35)';
+        ctx.beginPath(); ctx.arc(gx * 0.8 + 3, 0, 25, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
       }
-      // ein großes Auge
-      ctx.fillStyle = '#fdf4ff';
+      // Hörner: dunkel, zur Spitze hin glühend
+      for (const s of [-1, 1]) {
+        const hg = ctx.createLinearGradient(s * 14, -18, s * 22, -34);
+        hg.addColorStop(0, '#1e1b2e'); hg.addColorStop(0.6, '#581c87'); hg.addColorStop(1, '#f0abfc');
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.moveTo(s * 11, -19); ctx.quadraticCurveTo(s * 15, -30, s * 22, -35); ctx.quadraticCurveTo(s * 21, -24, s * 20, -15); ctx.closePath();
+        ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fill();
+      }
+      // Kugel: dunkel glänzend, magentafarbenes Randlicht
+      ctx.fillStyle = ball(0, 0, 25, '#4c1d95', '#1e1b2e', '#0b0a14');
+      ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.fill();
+      const rim = ctx.createRadialGradient(0, 0, 19, 0, 0, 25.5);
+      rim.addColorStop(0, 'rgba(217,70,239,0)'); rim.addColorStop(1, 'rgba(217,70,239,0.75)');
+      ctx.fillStyle = rim; ctx.fill();
+      ctx.strokeStyle = 'rgba(240,171,252,0.9)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(0, 0, 24.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();      // Lichtkante unten
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath(); ctx.ellipse(-9, -13, 7, 3.5, -0.6, 0, Math.PI * 2); ctx.fill();         // Glanz
+      // ein großes Auge: glänzende Iris, Schlitzpupille, Lichtpunkt
+      ctx.fillStyle = ball(0, -4, 10, '#ffffff', '#fdf4ff', '#e9d5ff');
       ctx.beginPath(); ctx.ellipse(0, -4, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#dc2626';
+      ctx.fillStyle = ball(look * 2, -4, 4.8, '#fca5a5', '#dc2626', '#7f1d1d');
       ctx.beginPath(); ctx.arc(look * 2, -4, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#111111';
       ctx.beginPath(); ctx.ellipse(look * 2, -4, 1.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(look * 2 - 1.8, -6, 1.2, 0, Math.PI * 2); ctx.fill();
       ctx.font = '900 11px ui-monospace, Menlo, Consolas, monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#d946ef'; ctx.shadowBlur = 6;
       ctx.fillStyle = '#f0abfc';
       ctx.fillText('0-DAY', 0, 13);
+      ctx.shadowBlur = 0;
     } else {
-      // Der Prüfer
-      const l = Math.sin(t * 7) * (Math.abs(b.vx) > 1 ? 5 : 0);
-      ctx.scale(P && P.x + P.w / 2 < cx ? -1 : 1, 1);
-      ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(-8, 18); ctx.lineTo(-8 + l, 36); ctx.moveTo(8, 18); ctx.lineTo(8 - l, 36); ctx.stroke();
-      ctx.fillStyle = '#111827';
-      ctx.beginPath(); ctx.ellipse(-6 + l, 37, 7, 3, 0, 0, Math.PI * 2); ctx.ellipse(10 - l, 37, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#334155';
-      rr(-20, -16, 40, 38, 8); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.moveTo(-7, -16); ctx.lineTo(0, -4); ctx.lineTo(7, -16); ctx.fill();
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(3, -2); ctx.lineTo(0, 6); ctx.lineTo(-3, -2); ctx.fill();
-      // Arm mit Stempel
+      // Der Prüfer: Dreiviertelansicht wie der Held. Sakko mit Schultern, Hals, kleinerer Kopf mit
+      // Glatze und grauem Haarkranz, Arme mit Ellbogen: hinten hält er das Klemmbrett, vorn den Stempel
+      const l = Math.sin(t * 7) * (Math.abs(b.vx) > 1 ? 4 : 0);
       const stamp = Math.max(0, Math.sin(t * 5));
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(16, -10); ctx.lineTo(28, -4 - stamp * 10); ctx.stroke();
-      ctx.fillStyle = '#7f1d1d';
-      rr(24, -2 - stamp * 10, 12, 8, 2); ctx.fill();
-      ctx.fillStyle = '#92400e';
-      rr(25, -12 - stamp * 10, 10, 10, 2); ctx.fill();
-      // Klemmbrett
-      ctx.fillStyle = '#92400e';
-      rr(-30, -8, 18, 24, 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-28, -5, 14, 19);
-      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.5;
-      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-26, -1 + i * 5); ctx.lineTo(-23, 2 + i * 5); ctx.moveTo(-23, -1 + i * 5); ctx.lineTo(-26, 2 + i * 5); ctx.stroke(); }
-      // Kopf
-      ctx.fillStyle = '#e8b892';
-      ctx.beginPath(); ctx.arc(0, -27, 13, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d6d3d1';
-      ctx.beginPath(); ctx.arc(0, -30, 13.4, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
-      ctx.strokeStyle = '#111111'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(-1, -27, 4.6, 0, Math.PI * 2); ctx.moveTo(12.6, -27); ctx.arc(8, -27, 4.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.scale(P && P.x + P.w / 2 < cx ? -1 : 1, 1);
+      const SUIT = '#334155', SKIN = '#e8b892';
+      const stroke2 = (path, w, col) => {            // Linie mit weichem Umriss
+        ctx.strokeStyle = OUTLINE; ctx.lineWidth = w + 1.6; path(); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = w; path(); ctx.stroke();
+      };
+      // Beine (Hose) und Schuhe
+      for (const [hx, sw] of [[5, -l], [-5, l]]) {
+        stroke2(() => { ctx.beginPath(); ctx.moveTo(hx, 12); ctx.lineTo(hx + sw * 0.4, 24); ctx.lineTo(hx + sw, 35); }, 8, '#1f2937');
+        const fx = hx + sw + 2.5;
+        ctx.fillStyle = ball(fx, 36, 7, '#4b5563', '#111827', '#030712');
+        ctx.beginPath(); ctx.ellipse(fx, 37, 7.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath(); ctx.ellipse(fx + 2, 35.8, 2.4, 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Sakko: Schultern, zur Hüfte leicht schmaler
+      const jacket = new Path2D();
+      jacket.moveTo(-10, -17);
+      jacket.quadraticCurveTo(-18, -16.5, -18, -9);
+      jacket.lineTo(-15, 15);
+      jacket.quadraticCurveTo(0, 17, 15, 15);
+      jacket.lineTo(18, -9);
+      jacket.quadraticCurveTo(18, -16.5, 10, -17);
+      jacket.closePath();
+      const suit = ctx.createLinearGradient(-18, 0, 18, 0);
+      suit.addColorStop(0, '#64748b'); suit.addColorStop(0.45, SUIT); suit.addColorStop(1, '#1e293b');
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.6; ctx.stroke(jacket);
+      ctx.fillStyle = suit; ctx.fill(jacket);
+      // Hemd, Krawatte, Revers, Knöpfe
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.moveTo(-4.5, -17); ctx.lineTo(1, -2); ctx.lineTo(6.5, -17); ctx.fill();
+      const tie = ctx.createLinearGradient(-2, 0, 4, 0);
+      tie.addColorStop(0, '#ef4444'); tie.addColorStop(1, '#991b1b');
+      ctx.fillStyle = tie;
+      ctx.beginPath(); ctx.moveTo(-0.6, -16); ctx.lineTo(2.6, -16); ctx.lineTo(1.8, -13.5); ctx.lineTo(3.4, -3); ctx.lineTo(1, -0.5); ctx.lineTo(-1.4, -3); ctx.lineTo(0.2, -13.5); ctx.fill();
+      ctx.strokeStyle = 'rgba(15,23,42,0.7)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-4.5, -17); ctx.lineTo(-7, -12); ctx.lineTo(1, -2); ctx.moveTo(6.5, -17); ctx.lineTo(9, -12); ctx.lineTo(1, -2); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      for (const by of [3, 9]) { ctx.beginPath(); ctx.arc(1.5, by, 1.1, 0, Math.PI * 2); ctx.fill(); }
+      // Klemmbrett vor dem hinteren Arm, Hand hält es an der linken Kante, Kreuze rechts
+      const cbx = -27, cby = -5;
+      const cb = ctx.createLinearGradient(cbx, cby, cbx + 15, cby + 21);
+      cb.addColorStop(0, '#b45309'); cb.addColorStop(1, '#78350f');
+      stroke2(() => { ctx.beginPath(); ctx.moveTo(-14, -12); ctx.lineTo(-21, -2); ctx.lineTo(-25.5, 6); }, 6.5, SUIT);
+      ctx.fillStyle = cb;
+      rr(cbx, cby, 15, 21, 2);
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fill();
+      ctx.fillStyle = 'rgba(15,13,46,0.3)'; ctx.fillRect(cbx + 2.5, cby + 3.5, 11, 16);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(cbx + 2, cby + 3, 11, 16);
+      const clip = ctx.createLinearGradient(0, cby - 2, 0, cby + 2.5);
+      clip.addColorStop(0, '#f1f5f9'); clip.addColorStop(1, '#64748b');
+      ctx.fillStyle = clip; rr(cbx + 4.5, cby - 2, 6, 4.5, 1.5); ctx.fill();
+      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.4;
+      for (let i = 0; i < 3; i++) { const y0 = cby + 6 + i * 4.5; ctx.beginPath(); ctx.moveTo(cbx + 8.5, y0); ctx.lineTo(cbx + 11.5, y0 + 3); ctx.moveTo(cbx + 11.5, y0); ctx.lineTo(cbx + 8.5, y0 + 3); ctx.stroke(); }
+      ctx.fillStyle = ball(-26.5, 6, 3, '#fde1c8', SKIN, '#c08a62');                         // Hand an der linken Kante
+      ctx.beginPath(); ctx.arc(-26.5, 6, 2.8, 0, Math.PI * 2); ctx.fill();
+      // vorderer Arm mit Stempel (stempelt auf und ab)
+      const hy = -5 - stamp * 9;
+      stroke2(() => { ctx.beginPath(); ctx.moveTo(14, -12); ctx.lineTo(19, -3 - stamp * 3); ctx.lineTo(25, hy); }, 6.5, SUIT);
+      const wood = ctx.createLinearGradient(24, 0, 30, 0);
+      wood.addColorStop(0, '#d97706'); wood.addColorStop(1, '#78350f');
+      ctx.fillStyle = wood;
+      ctx.beginPath(); ctx.ellipse(28, hy - 6.5, 3.6, 2.4, 0, 0, Math.PI * 2); ctx.fill();          // Knauf
+      ctx.fillRect(26.6, hy - 5, 2.8, 6);                                                          // Griff
+      ctx.fillStyle = '#475569'; rr(23, hy + 1, 10, 2.6, 1); ctx.fill();                           // Platte
+      ctx.fillStyle = ball(28, hy + 4, 5, '#f87171', '#b91c1c', '#7f1d1d'); rr(23.4, hy + 3.4, 9.2, 2.8, 1); ctx.fill();  // Gummi
+      ctx.fillStyle = ball(25.5, hy, 3, '#fde1c8', SKIN, '#c08a62');
+      ctx.beginPath(); ctx.arc(25.5, hy - 0.5, 3, 0, Math.PI * 2); ctx.fill();                   // Hand am Griff
+      // Hals und Kopf
+      ctx.fillStyle = '#d9a37c'; ctx.fillRect(-2.5, -20, 7, 4);
+      ctx.fillStyle = ball(1.5, -29, 11.5, '#fde1c8', SKIN, '#c08a62');
+      ctx.beginPath(); ctx.arc(1.5, -29, 11.5, 0, Math.PI * 2);
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.6; ctx.stroke(); ctx.fill();
+      ctx.fillStyle = '#d9a37c';
+      ctx.beginPath(); ctx.ellipse(-7.5, -27.5, 2.2, 3, 0, 0, Math.PI * 2); ctx.fill();          // Ohr
+      // grauer Haarkranz hinten/seitlich, glänzende Glatze oben
+      ctx.fillStyle = ball(-6, -30, 8, '#f5f5f4', '#d6d3d1', '#a8a29e');
+      ctx.beginPath(); ctx.moveTo(-4.5, -37.5); ctx.quadraticCurveTo(-11.5, -35, -10.2, -24); ctx.quadraticCurveTo(-8, -26.5, -9.2, -31); ctx.quadraticCurveTo(-7, -33.5, -3.5, -34.5); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(9.5, -34); ctx.quadraticCurveTo(12.6, -31.5, 12.4, -28.5); ctx.quadraticCurveTo(11, -31, 8.6, -32.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(-1, -37, 4, 1.6, -0.25, 0, Math.PI * 2); ctx.fill();
+      // Brille mit Glas-Reflex
+      ctx.fillStyle = 'rgba(186,230,253,0.25)';
+      ctx.beginPath(); ctx.arc(1.5, -29, 4, 0, Math.PI * 2); ctx.arc(9.5, -29, 3.6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#111111';
-      ctx.beginPath(); ctx.arc(0, -26.5, 1.8, 0, Math.PI * 2); ctx.arc(9, -26.5, 1.8, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(-6, -34 + (b.phase - 1)); ctx.lineTo(3, -33); ctx.moveTo(5, -33); ctx.lineTo(13, -34 + (b.phase - 1)); ctx.stroke();
-      ctx.strokeStyle = '#7f1d1d';
-      ctx.beginPath(); ctx.moveTo(1, -18); ctx.quadraticCurveTo(5, -20 + b.phase, 9, -18); ctx.stroke();
+      ctx.beginPath(); ctx.arc(2.3, -28.6, 1.6, 0, Math.PI * 2); ctx.arc(10, -28.6, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#111111'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(1.5, -29, 4, 0, Math.PI * 2); ctx.moveTo(13.1, -29); ctx.arc(9.5, -29, 3.6, 0, Math.PI * 2);
+      ctx.moveTo(5.5, -29.5); ctx.lineTo(5.9, -29.5); ctx.moveTo(-2.5, -29.5); ctx.lineTo(-6.5, -28.5); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.arc(1.5, -29, 2.8, Math.PI * 1.1, Math.PI * 1.45);
+      ctx.moveTo(9.5 + 2.5 * Math.cos(Math.PI * 1.1), -29 + 2.5 * Math.sin(Math.PI * 1.1)); ctx.arc(9.5, -29, 2.5, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
+      // Nase vor der Brille: die Brille sitzt auf dem Nasenrücken
+      // etwas zur Blickseite versetzt; das vordere (linke) Glas liegt wieder davor
+      ctx.fillStyle = ball(7, -25.4, 2.6, '#fde1c8', '#e0ac84', '#b07c56');
+      ctx.beginPath(); ctx.ellipse(7, -25.2, 2.1, 2.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#111111'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(1.5, -29, 4, 0, Math.PI * 2); ctx.moveTo(5.5, -29.5); ctx.lineTo(5.9, -29.5); ctx.stroke();
+      // böse Brauen (je Phase grimmiger) und herabgezogener Mund
+      ctx.strokeStyle = '#78716c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-2.5, -35.5 + (b.phase - 1) * 0.8); ctx.lineTo(4.5, -33.8); ctx.moveTo(7, -33.8); ctx.lineTo(12.5, -35.5 + (b.phase - 1) * 0.8); ctx.stroke();
+      ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(3, -21.5); ctx.quadraticCurveTo(6.5, -23.5 + b.phase * 0.6, 10, -21.5); ctx.stroke();
     }
     ctx.restore();
   }
@@ -2490,7 +2583,14 @@ function mount(container) {
       }
       drawEnemy(e);
     }
-    if (lv.boss) drawBoss(lv.boss);
+    if (lv.boss) {
+      const b = lv.boss;
+      if (!b.dead) {
+        const gy = groundBelow(b.x + b.w / 2, b.y + b.h);
+        if (gy !== null) drawShadow(b.x + b.w / 2, gy, gy - (b.y + b.h), b.w / 22);
+      }
+      drawBoss(b);
+    }
 
     // Haken-Geschosse
     for (const s of shots) {
