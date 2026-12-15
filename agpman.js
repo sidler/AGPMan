@@ -211,7 +211,7 @@ function mount(container) {
     }
     if (ac && ac.state === 'suspended') ac.resume();
   }
-  function tone(f0, f1, dur, type = 'square', vol = 0.06, delay = 0) {
+  function tone(f0, f1, dur, type = 'square', vol = 0.06, delay = 0, out = null) {
     if (!ac || muted) return;
     try {
     const t = ac.currentTime + delay;
@@ -223,7 +223,7 @@ function mount(container) {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
-    g.connect(ac.destination);
+    g.connect(out || ac.destination);
     o.start(t);
     o.stop(t + dur + 0.02);
     } catch (e) { /* Ton ist optional */ }
@@ -247,6 +247,58 @@ function mount(container) {
     clear: () => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.2, 'square', 0.045, i * 0.11)),
     over:  () => [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.3, 'triangle', 0.08, i * 0.22)),
   };
+
+  // Hintergrundmusik: kleiner 16tel-Sequencer, je Theme eigene Tonart, Akkorde und Tempo; Boss schneller und düsterer.
+  // Die Melodie entsteht aus den Akkordtönen (hash) und wiederholt sich alle zwei Takte, damit sie im Ohr bleibt.
+  // ponytail: generierte Melodie statt komponierter Stücke; echte Noten pro Theme, falls das nicht reicht.
+  const SONGS = [
+    { bpm: 118, key: 48, arp16: false, chords: [[0, 0], [7, 0], [9, 1], [5, 0]] },   // Büro: C-Dur, I–V–vi–IV
+    { bpm: 126, key: 45, arp16: true,  chords: [[0, 1], [8, 0], [3, 0], [10, 0]] },  // Rechenzentrum: a-Moll
+    { bpm: 100, key: 50, arp16: false, chords: [[0, 1], [5, 1], [7, 0], [0, 1]] },   // Archiv: d-Moll, schleichend
+    { bpm: 134, key: 40, arp16: true,  chords: [[0, 1], [0, 1], [8, 0], [10, 0]] },  // Quellcode: e-Moll
+    { bpm: 148, key: 45, arp16: true,  chords: [[0, 1], [1, 0], [0, 1], [10, 0]] },  // Boss
+  ];
+  let musicOut = null, noiseBuf = null, song = -1, mStep = 0, mNext = 0;
+  function note(n, dur, type, vol, t) {
+    const f = 440 * 2 ** ((n - 69) / 12);
+    tone(f, f, dur, type, vol, t - ac.currentTime, musicOut);
+  }
+  function hat(t, vol) {
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 7000;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+    src.connect(f); f.connect(g); g.connect(musicOut); src.start(t);
+  }
+  function music() {
+    const want = ac && !muted && state === 'play' && lv ? (lv.boss ? 4 : lv.theme) : -1;
+    if (want !== song) { song = want; mStep = 0; if (ac) mNext = ac.currentTime + 0.05; }
+    if (song < 0) return;
+    if (!musicOut) { musicOut = ac.createGain(); musicOut.gain.value = 2; musicOut.connect(ac.destination); }
+    const S = SONGS[song], sp = 60 / S.bpm / 4;
+    if (mNext < ac.currentTime) mNext = ac.currentTime + 0.02;   // nach Hängern (Tab im Hintergrund) nicht nachholen
+    while (mNext < ac.currentTime + 0.12) {
+      const bar = Math.floor(mStep / 16), st = mStep % 16;
+      const [r, minor] = S.chords[bar % 4];
+      const root = S.key + r, tones = [0, minor ? 3 : 4, 7];
+      if (st % 4 === 0) tone(150, 45, 0.12, 'sine', 0.12, mNext - ac.currentTime, musicOut);   // Kick
+      if (st % 4 === 2) hat(mNext, 0.035);
+      if (st % 2 === 0) note(root - 12 + (st % 4 === 2 ? 12 : 0), sp * 1.8, 'triangle', 0.1, mNext);   // Bass
+      if (S.arp16 || st % 2 === 0) note(root + 12 + tones[(st >> (S.arp16 ? 0 : 1)) % 3], sp * 0.9, 'square', 0.012, mNext);
+      if (st % 2 === 0) {   // Melodie
+        const seed = song * 100 + (bar % 2) * 8 + st / 2;
+        if (hash(seed) > 0.4) {
+          const n = root + 24 + tones[Math.floor(hash(seed + 50) * 3)] + (hash(seed + 60) > 0.75 ? 12 : 0);
+          note(n, sp * (hash(seed + 70) > 0.6 ? 3.5 : 1.7), 'square', 0.022, mNext);
+        }
+      }
+      mStep++; mNext += sp;
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Gegner
@@ -3156,6 +3208,7 @@ function mount(container) {
       time += dt;
       if (lv) updateFx(dt);
     }
+    music();
     render();
   }
   raf = requestAnimationFrame(frame);
