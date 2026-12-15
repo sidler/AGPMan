@@ -203,10 +203,31 @@ function text(str, x, y, size, color, align = 'center', outline = INDIGO_DD) {
   ctx.fillText(str, x, y);
 }
 
+// Signierte Werte: "wert.signatur" (cyrb53 über Schlüssel+Wert+Salz). Manipulierte oder
+// unsignierte Einträge lesen sich als null. ponytail: Salz steckt im Quelltext, das hält
+// Dev-Tools-Tüftler ab, aber keinen Entschlossenen; echter Schutz geht nur serverseitig.
+function sign(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return ((h2 >>> 0).toString(36) + (h1 >>> 0).toString(36));
+}
+const SALT = 'agp\u00b7compliance\u00b7v1';
+
 function store(key, val) {
   try {
-    if (val === undefined) return window.localStorage.getItem(key);
-    window.localStorage.setItem(key, String(val));
+    if (val === undefined) {
+      const raw = window.localStorage.getItem(key);
+      const i = raw === null ? -1 : raw.lastIndexOf('.');
+      if (i < 0) return null;
+      const v = raw.slice(0, i);
+      return raw.slice(i + 1) === sign(key + '|' + v + '|' + SALT) ? v : null;
+    }
+    window.localStorage.setItem(key, val + '.' + sign(key + '|' + val + '|' + SALT));
   } catch (e) { /* privater Modus o.ä. */ }
   return null;
 }
@@ -431,13 +452,21 @@ function newPlayer(lives) {
            combo: 0, shootCD: 0, shootT: 0, lastSafe: 80, prevY: 0, blink: 3 };
 }
 
+// Checkpoint = höchstes erreichtes Level (localStorage); Level-Auswahl auf dem Titelbild.
+let maxLevel = parseInt(store('agpman_level') || '1', 10) || 1;
+let startLevel = maxLevel;
+const pickLevel = d => { startLevel = clamp(startLevel + d, 1, maxLevel); };
+const levelArrow = p => maxLevel > 1 && Math.abs(p.y - (worldOY + GROUND_Y + 40)) < 26 && Math.abs(p.x - viewW / 2) > 40 && Math.abs(p.x - viewW / 2) < 140
+  ? (p.x < viewW / 2 ? -1 : 1) : 0;
+
 function startGame() {
   score = 0;
-  loadLevel(1, 3);
+  loadLevel(startLevel, 3);
 }
 
 function loadLevel(n, lives) {
   lv = buildLevel(n);
+  if (n > maxLevel) { maxLevel = n; store('agpman_level', n); }
   P = newPlayer(lives);
   camX = 0;
   shots = []; eshots = []; particles = []; popups = [];
@@ -470,6 +499,8 @@ window.addEventListener('keydown', e => {
     if (isKey(e.code, 'jump')) jumpPressed = true;
     if (isKey(e.code, 'shoot')) shootPressed = true;
     if (e.code === 'KeyP' || e.code === 'Escape') setState('pause');
+  } else if (state === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    pickLevel(e.code === 'ArrowLeft' ? -1 : 1);
   } else if (e.code === 'Enter' || e.code === 'Space' || ((e.code === 'KeyP' || e.code === 'Escape') && state === 'pause')) {
     screenTap();
   }
@@ -521,6 +552,8 @@ function pressStart(id, e, isTouch) {
     if (z === 'shoot') shootPressed = true;
     return;
   }
+  const d = state === 'title' ? levelArrow(p) : 0;
+  if (d) { pickLevel(d); return; }
   screenTap();
 }
 
@@ -694,6 +727,7 @@ function hurt(fromX) {
 function gameOver() {
   if (score > best) { best = score; store('agpman_best', best); }
   sfx.over();
+  startLevel = lv.n; // Neustart ab dem Level, in dem es passiert ist
   setState('over');
 }
 
@@ -2360,8 +2394,16 @@ function drawTitle() {
                  : 'Pfeile/A-D: laufen  ·  Leertaste: springen  ·  X: Haken werfen',
        viewW / 2, top + 102, 11, INDIGO_LL);
   if (best > 0) text('Rekord: ' + best, viewW / 2, top + 124, 12, '#fef08a');
-  if (Math.sin(time * 5) > -0.3) text('Tippen zum Starten', viewW / 2, cy + 40, 18, INDIGO_L);
-  if (viewH > viewW) text('Tipp: Handy quer halten!', viewW / 2, cy + 70, 12, INDIGO_LL);
+  let ty = cy + 40;
+  if (maxLevel > 1) {
+    const lx = viewW / 2;
+    text('◀', lx - 90, ty, 22, startLevel > 1 ? '#ffffff' : INDIGO_D);
+    text('Level ' + startLevel + (isBossLevel(startLevel) ? ' (Boss)' : ''), lx, ty, 18, '#fef08a');
+    text('▶', lx + 90, ty, 22, startLevel < maxLevel ? '#ffffff' : INDIGO_D);
+    ty += 34;
+  }
+  if (Math.sin(time * 5) > -0.3) text('Tippen zum Starten', viewW / 2, ty, 18, INDIGO_L);
+  if (viewH > viewW) text('Tipp: Handy quer halten!', viewW / 2, ty + 30, 12, INDIGO_LL);
   drawIconButton(btns.sound, 'sound');
   if (showFsButton()) {
     const b = btns.fsBig;
@@ -2422,7 +2464,7 @@ function render() {
       { t: 'Die Feststellungen haben gewonnen … diesmal.', s: 13 },
       { t: 'Punkte: ' + score + '   ·   Rekord: ' + best, s: 18, c: '#fef08a' },
       { t: 'Erreichtes Level: ' + lv.n + ' (' + THEMES[lv.theme].name + ')', s: 13, c: INDIGO_LL },
-    ], 'Tippen für neuen Versuch');
+    ], 'Tippen: Neustart ab Level ' + startLevel);
   }
   if (fsHint) drawFsHint();
 }
