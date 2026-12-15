@@ -109,10 +109,6 @@ function mount(container) {
     btns.right = { x: 22 + r * 3.4,     y: by, r };
     btns.jump  = { x: viewW - 22 - r * 1.1, y: by, r: r * 1.1 };
     btns.shoot = { x: viewW - 22 - r * 3.6, y: by + 4 * uiK, r: r * 0.85 };
-    btns.pause = { x: viewW - 22, y: 22, r: 15 };
-    btns.sound = { x: viewW - 58, y: 22, r: 15 };
-    btns.fs    = { x: viewW - 94, y: 22, r: 15 };
-    btns.fsBig = { x: 12, y: 10, w: 118, h: 30 };
   }
 
   on(window, 'resize', resize);
@@ -549,15 +545,14 @@ function mount(container) {
     return dist(p, btns.shoot) < btns.shoot.r * 1.5 ? 'shoot' : 'jump';
   }
 
+  // Runde Knöpfe oben rechts, von rechts nach links: Pause (nicht auf dem Titel), Ton, Vollbild
+  function hudButtons() {
+    const kinds = state === 'title' ? ['sound'] : ['pause', 'sound'];
+    if (showFsButton()) kinds.push('fs');
+    return kinds.map((kind, i) => ({ kind, x: viewW - 26 - i * 42, y: 26, r: 17 }));
+  }
   function hudButton(p) {
-    if (state === 'title' && showFsButton()) {
-      const b = btns.fsBig;
-      if (p.x >= b.x - 6 && p.x <= b.x + b.w + 6 && p.y >= b.y - 6 && p.y <= b.y + b.h + 6) return 'fs';
-    }
-    for (const k of ['pause', 'sound', 'fs']) {
-      if (k === 'fs' && !showFsButton()) continue;
-      if (dist(p, btns[k]) < btns[k].r * 1.7) return k;
-    }
+    for (const b of hudButtons()) if (dist(p, b) < b.r * 1.5) return b.kind;
     return null;
   }
 
@@ -567,6 +562,7 @@ function mount(container) {
     if (isTouch) showTouch = true;
     const p = toLogical(e);
     const hb = hudButton(p);
+    if (hb) btnPress = { kind: hb, t: performance.now() };
     if (hb === 'sound') { toggleSound(); return; }
     if (hb === 'fs') { toggleFullscreen(); return; }
     if (state === 'play') {
@@ -3136,40 +3132,52 @@ function mount(container) {
   // ---------------------------------------------------------------------------
   // Zeichnen: HUD & Menüs
   // ---------------------------------------------------------------------------
-  function drawIconButton(b, kind) {
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 2;
-    const x = b.x, y = b.y;
+  let btnPress = null;   // kurzes Eindrücken als Rückmeldung beim Tippen
+  function drawIconButton(b) {
+    const { x, y, r, kind } = b;
+    const pt = btnPress && btnPress.kind === kind ? (performance.now() - btnPress.t) / 160 : 1;
+    const k = pt < 1 ? 0.88 + 0.12 * pt : 1;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(k, k);
+    // Glasknopf: dunkle Füllung, feiner heller Ring, Glanz oben
+    ctx.fillStyle = pt < 1 ? 'rgba(79,70,229,0.75)' : 'rgba(15,12,46,0.55)';
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    const gl = ctx.createLinearGradient(0, -r, 0, 0);
+    gl.addColorStop(0, 'rgba(255,255,255,0.18)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, r - 1, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(224,231,255,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, r - 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (kind === 'pause') {
-      ctx.fillRect(x - 5, y - 6, 3.5, 12);
-      ctx.fillRect(x + 1.5, y - 6, 3.5, 12);
+      rr(-5, -6.5, 3.6, 13, 1.5); ctx.fill();
+      rr(1.4, -6.5, 3.6, 13, 1.5); ctx.fill();
     } else if (kind === 'sound') {
+      ctx.globalAlpha = muted ? 0.55 : 1;
       ctx.beginPath();
-      ctx.moveTo(x - 7, y - 3); ctx.lineTo(x - 3, y - 3); ctx.lineTo(x + 2, y - 7);
-      ctx.lineTo(x + 2, y + 7); ctx.lineTo(x - 3, y + 3); ctx.lineTo(x - 7, y + 3);
+      ctx.moveTo(-8, -3); ctx.lineTo(-4.5, -3); ctx.lineTo(0, -7); ctx.lineTo(0, 7); ctx.lineTo(-4.5, 3); ctx.lineTo(-8, 3);
       ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.beginPath();
-      if (muted) { ctx.moveTo(x + 4, y - 4); ctx.lineTo(x + 9, y + 4); ctx.moveTo(x + 9, y - 4); ctx.lineTo(x + 4, y + 4); }
-      else ctx.arc(x + 3, y, 5, -0.9, 0.9);
-      ctx.stroke();
-    } else if (kind === 'fs' && isFullscreen()) {
-      ctx.beginPath();
-      ctx.moveTo(x - 7, y - 3); ctx.lineTo(x - 3, y - 3); ctx.lineTo(x - 3, y - 7);
-      ctx.moveTo(x + 3, y - 7); ctx.lineTo(x + 3, y - 3); ctx.lineTo(x + 7, y - 3);
-      ctx.moveTo(x + 7, y + 3); ctx.lineTo(x + 3, y + 3); ctx.lineTo(x + 3, y + 7);
-      ctx.moveTo(x - 3, y + 7); ctx.lineTo(x - 3, y + 3); ctx.lineTo(x - 7, y + 3);
+      if (muted) {
+        ctx.strokeStyle = '#fca5a5';
+        ctx.moveTo(3, -3.5); ctx.lineTo(9, 3.5); ctx.moveTo(9, -3.5); ctx.lineTo(3, 3.5);
+      } else {
+        ctx.arc(0.5, 0, 4.5, -0.8, 0.8);
+        ctx.moveTo(0.5 + Math.cos(-0.85) * 8.5, Math.sin(-0.85) * 8.5); ctx.arc(0.5, 0, 8.5, -0.85, 0.85);
+      }
       ctx.stroke();
     } else if (kind === 'fs') {
+      // Ecken zeigen nach außen (Vollbild an) bzw. nach innen (Vollbild aus)
+      const o = isFullscreen() ? -1 : 1;
       ctx.beginPath();
-      ctx.moveTo(x - 7, y - 3); ctx.lineTo(x - 7, y - 7); ctx.lineTo(x - 3, y - 7);
-      ctx.moveTo(x + 3, y - 7); ctx.lineTo(x + 7, y - 7); ctx.lineTo(x + 7, y - 3);
-      ctx.moveTo(x + 7, y + 3); ctx.lineTo(x + 7, y + 7); ctx.lineTo(x + 3, y + 7);
-      ctx.moveTo(x - 3, y + 7); ctx.lineTo(x - 7, y + 7); ctx.lineTo(x - 7, y + 3);
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const cx = sx * (o > 0 ? 7 : 2.5), cy = sy * (o > 0 ? 7 : 2.5);
+        ctx.moveTo(cx - sx * 4 * o, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy - sy * 4 * o);
+      }
       ctx.stroke();
     }
+    ctx.restore();
   }
 
   function drawHUD() {
@@ -3213,10 +3221,9 @@ function mount(container) {
     }
 
     // Level + Knöpfe
-    text('Level ' + lv.n, (showFsButton() ? btns.fs.x : btns.sound.x) - 24, 22, 13, '#ffffff', 'right');
-    drawIconButton(btns.pause, 'pause');
-    drawIconButton(btns.sound, 'sound');
-    if (showFsButton()) drawIconButton(btns.fs, 'fs');
+    const hb = hudButtons();
+    text('Level ' + lv.n, hb[hb.length - 1].x - 28, 26, 13, '#ffffff', 'right');
+    hb.forEach(drawIconButton);
 
     // Boss-Ankündigung
     if (b && lv.introT > 0) {
@@ -3300,46 +3307,79 @@ function mount(container) {
     drawHero(tx, cy - jump * 80, dir, 1 - jump * 0.08 + squash, 1 + jump * 0.08 - squash,
              time * 12, u < AIR, false, 1.6, 0, jump > 0.05);
 
-    // Gegner
+    // Gegner: aufgeräumt links und rechts auf der Bühne, weg vom Titeltext
     const savedP = P; P = null;
+    const sp = Math.min(1, (viewW / 2 - 24) / 215);   // auf schmalen Bildschirmen enger zusammen
+    drawEnemy({ kind: 'incident', x: viewW / 2 - 215 * sp, y: cy - 26 - Math.abs(Math.sin(time * 3)) * 10, w: 24, h: 26, alive: true, t: time, hitT: 0 });
+    drawEnemy({ kind: 'vuln', x: viewW / 2 - 150 * sp, y: cy - 78 + Math.sin(time * 2) * 6, w: 28, h: 26, alive: true, t: time + 1, hitT: 0 });
     // Käfer schaut immer in Laufrichtung und dreht an den Wendepunkten um
-    drawEnemy({ kind: 'bug', x: viewW / 2 + 120 + Math.sin(time) * 20, y: cy - 20, w: 28, h: 20, dir: Math.cos(time) < 0 ? -1 : 1, alive: true, t: time, hitT: 0 });
-    drawEnemy({ kind: 'vuln', x: viewW / 2 - 175, y: cy - 150 + Math.sin(time * 2) * 10, w: 28, h: 26, alive: true, t: time + 1, hitT: 0 });
-    drawEnemy({ kind: 'checklist', x: viewW / 2 + 175, y: cy - 36, w: 30, h: 36, hp: 3, maxHp: 3, alive: true, t: time, hitT: 0 });
-    drawEnemy({ kind: 'incident', x: viewW / 2 - 210, y: cy - 26 - Math.abs(Math.sin(time * 4)) * 24, w: 24, h: 26, alive: true, t: time, hitT: 0 });
+    drawEnemy({ kind: 'bug', x: viewW / 2 + (130 + Math.sin(time) * 20) * sp, y: cy - 20, w: 28, h: 20, dir: Math.cos(time) < 0 ? -1 : 1, alive: true, t: time, hitT: 0 });
+    drawEnemy({ kind: 'checklist', x: viewW / 2 + 200 * sp, y: cy - 36, w: 30, h: 36, hp: 3, maxHp: 3, alive: true, t: time, hitT: 0 });
     P = savedP;
 
+    // Titelblock auf einem weichen Schleier, damit er sich von der Skyline abhebt
     const top = Math.max(30, worldOY * 0.5 + 40);
-    drawLogo(viewW / 2 - 126, top + 14, 34, '#ffffff', 1.6);
-    text('AGPMAN', viewW / 2 + 18, top + 14, 50, '#ffffff', 'center', INDIGO);
-    text('Der Compliance-Held', viewW / 2, top + 54, 18, INDIGO_L);
-    text('Bekämpfe Bugs, Schwachstellen, Incidents, Feststellungen und Checklisten!', viewW / 2, top + 82, 12, '#ffffff');
-    text(showTouch ? 'Links: laufen  ·  Rechts: springen  ·  ✓-Knopf: Haken werfen'
-                   : 'Pfeile/A-D: laufen  ·  Leertaste: springen  ·  X: Haken werfen',
-         viewW / 2, top + 102, 11, INDIGO_LL);
-    if (best > 0) text('Rekord: ' + best, viewW / 2, top + 124, 12, '#fef08a');
-    // Unter der Bodenkante sind im Querformat nur ~60px Platz: Levelwahl + Starttext kompakt
+    const scrim = ctx.createLinearGradient(0, 0, 0, top + 150);
+    scrim.addColorStop(0, 'rgba(11,10,38,0.8)'); scrim.addColorStop(0.6, 'rgba(11,10,38,0.5)'); scrim.addColorStop(1, 'rgba(11,10,38,0)');
+    ctx.fillStyle = scrim; ctx.fillRect(0, 0, viewW, top + 150);
+    ctx.save();
+    ctx.shadowColor = 'rgba(129,140,248,0.7)'; ctx.shadowBlur = 24;
+    drawLogo(viewW / 2 - 132, top + 16, 36, '#ffffff', 1.6);
+    text('AGPMAN', viewW / 2 + 20, top + 16, 56, '#ffffff', 'center', INDIGO);
+    ctx.restore();
+    ctx.letterSpacing = '3px';
+    text('DER COMPLIANCE-HELD', viewW / 2, top + 58, 13, INDIGO_L, 'center', null);
+    ctx.letterSpacing = '0px';
+
+    // Steuerung als Tastenkappen in einer Zeile
+    const groups = showTouch
+      ? [[['Links'], 'laufen'], [['Rechts'], 'springen'], [['✓'], 'werfen']]
+      : [[['←', '→'], 'laufen'], [['Leertaste'], 'springen'], [['X'], 'werfen']];
+    const capFont = '800 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const lblFont = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const parts = [];
+    let total = 0;
+    for (const [keys, label] of groups) {
+      for (const k of keys) { ctx.font = capFont; const kw = Math.max(18, ctx.measureText(k).width + 12); parts.push({ k, w: kw }); total += kw + 3; }
+      ctx.font = lblFont; const lw = ctx.measureText(label).width; parts.push({ label, w: lw }); total += lw + 18;
+    }
+    total -= 18;
+    let kx = viewW / 2 - total / 2;
+    const ky = top + 86;
+    ctx.textBaseline = 'middle';
+    for (const pt of parts) {
+      if (pt.k) {
+        ctx.fillStyle = 'rgba(15,12,46,0.6)'; rr(kx, ky - 8, pt.w, 19, 4); ctx.fill();
+        ctx.fillStyle = 'rgba(224,231,255,0.14)'; rr(kx, ky - 9, pt.w, 18, 4); ctx.fill();
+        ctx.strokeStyle = 'rgba(224,231,255,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.font = capFont; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
+        ctx.fillText(pt.k, kx + pt.w / 2, ky);
+        kx += pt.w + 3;
+      } else {
+        ctx.font = lblFont; ctx.textAlign = 'left'; ctx.fillStyle = INDIGO_LL;
+        ctx.fillText(pt.label, kx + 3, ky);
+        kx += pt.w + 18;
+      }
+    }
+    if (best > 0) text('Rekord: ' + best, viewW / 2, top + 114, 12, '#fef08a', 'center', null);
+
+    // Unter der Bodenkante sind im Querformat nur ~60px Platz: Levelwahl als Kapsel + Starttext kompakt
     let ty = cy + 40;
     if (maxLevel > 1) {
       const lx = viewW / 2, ly = cy + LEVEL_PICK_DY;
-      text('◀', lx - 90, ly, 20, startLevel > 1 ? '#ffffff' : INDIGO_D);
-      text('Level ' + startLevel + (isBossLevel(startLevel) ? ' (Boss)' : ''), lx, ly, 16, '#fef08a');
-      text('▶', lx + 90, ly, 20, startLevel < maxLevel ? '#ffffff' : INDIGO_D);
-      ty = cy + 47;
+      ctx.fillStyle = 'rgba(11,10,38,0.7)'; rr(lx - 108, ly - 12, 216, 24, 12); ctx.fill();
+      ctx.strokeStyle = 'rgba(165,180,252,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+      text('◀', lx - 90, ly, 14, startLevel > 1 ? '#ffffff' : INDIGO_D, 'center', null);
+      text('Level ' + startLevel + (isBossLevel(startLevel) ? ' · Boss' : ''), lx, ly, 14, '#fef08a', 'center', null);
+      text('▶', lx + 90, ly, 14, startLevel < maxLevel ? '#ffffff' : INDIGO_D, 'center', null);
+      ty = cy + 48;
     }
-    if (Math.sin(time * 5) > -0.3) text('Tippen zum Starten', viewW / 2, ty, 18, INDIGO_L);
-    if (viewH > viewW) text('Tipp: Handy quer halten!', viewW / 2, ty + 30, 12, INDIGO_LL);
-    drawIconButton(btns.sound, 'sound');
-    if (showFsButton()) {
-      const b = btns.fsBig;
-      ctx.fillStyle = 'rgba(79,70,229,0.9)';
-      rr(b.x, b.y, b.w, b.h, b.h / 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      drawIconButton({ x: b.x + 17, y: b.y + b.h / 2, r: 11 }, 'fs');
-      text(isFullscreen() ? 'Vollbild aus' : 'Vollbild', b.x + 32, b.y + b.h / 2 + 0.5, 13, '#ffffff', 'left', null);
-    }
+    // Starttext pulsiert sanft statt zu blinken
+    ctx.globalAlpha = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(time * 3.5));
+    text(showTouch ? 'Tippen zum Starten' : 'Leertaste oder Klick zum Starten', viewW / 2, ty, 17, '#ffffff', 'center', INDIGO_DD);
+    ctx.globalAlpha = 1;
+    if (viewH > viewW) text('Tipp: Handy quer halten!', viewW / 2, ty + 30, 12, INDIGO_LL, 'center', null);
+    hudButtons().forEach(drawIconButton);
   }
 
   function drawFsHint() {
