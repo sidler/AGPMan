@@ -1644,26 +1644,65 @@ function mount(container) {
       }
       ctx.restore();
     } else if (it.type === 'coffee') {
+      // Kaffeetasse als Zylinder: schattierter Körper, ovaler Rand, Kaffee mit Crema, Henkel, Dampf
       ctx.save();
       ctx.translate(x, y);
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-      ctx.lineWidth = 1.5;
-      for (let i = -1; i <= 1; i++) {
-        ctx.beginPath();
-        const o = Math.sin(it.t * 4 + i) * 2;
-        ctx.moveTo(i * 4, -9); ctx.quadraticCurveTo(i * 4 + 3 + o, -13, i * 4 + o, -18);
-        ctx.stroke();
+      ctx.rotate(Math.sin(it.t * 2.2) * 0.06);
+      // Dampf: weiche Wölkchen steigen auf, schlängeln sich, werden größer und lösen sich auf
+      for (let k = 0; k < 7; k++) {
+        const ph = (it.t * 0.55 + k / 7) % 1;
+        const px = Math.sin(ph * 5 + k * 1.9 + it.t * 0.8) * (0.8 + ph * 3) + (k % 3 - 1) * 2.2;
+        const py = -8.5 - ph * 17;
+        const r = 1.8 + ph * 4;
+        const al = 0.32 * Math.sin(ph * Math.PI) * (1 - ph * 0.4);
+        const sg = ctx.createRadialGradient(px, py, 0, px, py, r);
+        sg.addColorStop(0, 'rgba(255,255,255,' + al + ')');
+        sg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = INDIGO;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-8, -7); ctx.lineTo(8, -7); ctx.lineTo(6, 9); ctx.lineTo(-6, 9); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(9, 0, 4, -1.3, 1.3); ctx.stroke();
+      // Henkel: D-förmige Schlaufe mit Loch (Außen- minus Innenkontur), Ansätze stecken hinter dem Körper
+      const handle = new Path2D();
+      handle.moveTo(5.8, -4.6);
+      handle.bezierCurveTo(13.2, -5.6, 13.2, 6.0, 5.6, 5.0);
+      handle.closePath();
+      handle.moveTo(5.8, -3.1);
+      handle.bezierCurveTo(11.3, -3.8, 11.3, 4.4, 5.6, 3.7);
+      handle.closePath();
+      const hg = ctx.createLinearGradient(7, -5, 11, 5);
+      hg.addColorStop(0, '#eef2ff'); hg.addColorStop(0.5, '#c7d2fe'); hg.addColorStop(1, '#a5b4fc');
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.2; ctx.stroke(handle);
+      ctx.fillStyle = hg; ctx.fill(handle, 'evenodd');
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(8.4, -4.4); ctx.bezierCurveTo(10.8, -4.2, 11.5, -1.2, 11.3, 0.6); ctx.stroke();
+      // Körper: Seiten leicht konisch, unten runder Boden, oben die vordere Randhälfte
+      const body = new Path2D();
+      body.moveTo(-8, -7);
+      body.lineTo(-6.8, 8);
+      body.ellipse(0, 8, 6.8, 2.2, 0, Math.PI, 0, true);
+      body.lineTo(8, -7);
+      body.ellipse(0, -7, 8, 2.6, 0, 0, Math.PI, false);
+      body.closePath();
+      const bg = ctx.createLinearGradient(-8, 0, 8, 0);
+      bg.addColorStop(0, '#c7d2fe'); bg.addColorStop(0.3, '#ffffff'); bg.addColorStop(0.62, '#eef2ff'); bg.addColorStop(1, '#a5b4fc');
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.2; ctx.stroke(body);
+      ctx.fillStyle = bg; ctx.fill(body);
+      // Logo-Band vorne
+      drawLogo(0, 2.3, 7.5, INDIGO, 1.6);
+      // Öffnung: Innenwand, Kaffee mit Crema und Glanz, heller Rand
+      ctx.fillStyle = '#a5b4fc';
+      ctx.beginPath(); ctx.ellipse(0, -7, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(-7, -6, 14, 3);
-      drawLogo(0, 2, 8, INDIGO, 1.6);
+      ctx.beginPath(); ctx.ellipse(0, -6.4, 6.8, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(217,119,6,0.55)';
+      ctx.beginPath(); ctx.ellipse(-0.6, -6.6, 4.6, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(-3, -6.9, 1.6, 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, -7, 7.6, 2.3, 0, 0, Math.PI * 2); ctx.stroke();
+      // Glanzstreifen auf der Glasur
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath(); ctx.ellipse(-4.6, 1.5, 0.9, 4.6, 0.06, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (it.type === 'backup') {
       // Diskette
