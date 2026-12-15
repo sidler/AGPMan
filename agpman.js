@@ -1679,58 +1679,96 @@ function mount(container) {
     ctx.closePath();
     ctx.fill();
 
-    // Beine
-    const l = moving ? Math.sin(run) * 5 : airborne ? 2.5 : 0;
-    ctx.strokeStyle = INDIGO_D;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(-4, -13); ctx.lineTo(-4 + l, -3);
-    ctx.moveTo(4, -13); ctx.lineTo(4 - l, airborne ? -5 : -3);
-    ctx.stroke();
-    // Stiefel
-    ctx.fillStyle = INDIGO_LL;
-    ctx.beginPath(); ctx.ellipse(-3 + l, -2.4, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(5 - l, airborne ? -4.4 : -2.4, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    // Gliedmaßen mit Gelenk: Winkel im Bogenmaß von der Senkrechten, positiv = nach vorn (+x)
+    // trim: zweites Segment so viel kürzer zeichnen (endet im Stiefel, runde Kappe ragt nicht heraus)
+    function limb(x, y, a1, len1, a2, len2, w1, w2, color, trim = 0) {
+      const kx = x + Math.sin(a1) * len1, ky = y + Math.cos(a1) * len1;
+      const ex = kx + Math.sin(a2) * len2, ey = ky + Math.cos(a2) * len2;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w1;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.stroke();
+      ctx.lineWidth = w2;
+      ctx.beginPath(); ctx.moveTo(kx, ky);
+      ctx.lineTo(ex - Math.sin(a2) * trim, ey - Math.cos(a2) * trim); ctx.stroke();
+      return { x: ex, y: ey };
+    }
+    function boot(f, tilt) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(tilt);
+      ctx.fillStyle = INDIGO_LL;
+      ctx.beginPath();
+      ctx.moveTo(-3.1, -5.2);
+      ctx.lineTo(2.1, -5.2);
+      ctx.lineTo(2.4, -2.8);
+      ctx.quadraticCurveTo(6.9, -2.6, 6.6, 0.8);
+      ctx.lineTo(-3.5, 0.8);
+      ctx.quadraticCurveTo(-4.1, -2.2, -3.1, -5.2);
+      ctx.fill();
+      ctx.fillStyle = INDIGO_L;
+      ctx.fillRect(-3.5, -0.1, 10.1, 0.9);   // Sohle
+      ctx.fillRect(-3.3, -5.2, 5.6, 1.1);    // Stulpe
+      ctx.restore();
+    }
 
+    // Beine: Laufzyklus mit Kniebeugung, im Sprung ein Bein angezogen
+    const legPose = i => {
+      if (airborne) return i ? [0.55, -0.55] : [-0.25, -0.65];
+      if (!moving) return i ? [0.14, 0.1] : [-0.14, -0.1];
+      const ph = run + i * Math.PI;
+      const th = Math.sin(ph) * 0.6;
+      return [th, th - Math.max(0, Math.cos(ph)) * 1.0];
+    };
+    for (const i of [1, 0]) {                         // abgewandtes Bein zuerst
+      const [t1, t2] = legPose(i);
+      const f = limb(i ? 3.2 : -2.8, -13.5, t1, 6.4, t2, 6.6, 5.2, 4.4, i ? INDIGO_D : '#3730a3', 3);
+      boot(f, moving || airborne ? t2 * 0.35 : 0);
+    }
+
+    // Arme: Oberarm + Unterarm, schwingen gegenläufig zu den Beinen
+    const sw = moving ? Math.sin(run) * 0.75 : 0;
+    const glove = (h, r) => { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, Math.PI * 2); ctx.fill(); };
     // hinterer Arm: Dreiviertelansicht, die Schulter auf der Blickseite ist abgewandt
     // (zeigt beim Werfen nach vorn, die Hand ragt dann vor dem Körper heraus)
-    const sw = moving ? Math.sin(run) * 4 : 0;
-    ctx.strokeStyle = INDIGO_D;
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    if (shootT > 0) { ctx.moveTo(6, -31); ctx.lineTo(16, -30); }
-    else { ctx.moveTo(6, -31); ctx.lineTo(8 + sw, -20); }
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    if (shootT > 0) ctx.arc(17, -30, 2.8, 0, Math.PI * 2);
-    else ctx.arc(8 + sw, -19, 2.6, 0, Math.PI * 2);
-    ctx.fill();
+    glove(shootT > 0
+      ? limb(6, -32, 1.45, 6, 1.6, 6, 4.4, 3.8, INDIGO_D)
+      : limb(6, -32, (airborne ? 0.9 : 0.2) + sw, 6, (airborne ? 1.6 : 0.55) + sw, 5.6, 4.4, 3.8, INDIGO_D), shootT > 0 ? 2.9 : 2.6);
 
-    // Körper
+    // Körper: breite Schultern, schmale Taille
     const g = ctx.createLinearGradient(-10, 0, 10, 0);
     g.addColorStop(0, '#6366f1');
     g.addColorStop(0.6, INDIGO);
     g.addColorStop(1, '#3730a3');
     ctx.fillStyle = g;
-    rr(-9.5, -36, 19, 24, 6);
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -37.6);                            // Hals, Schultern fallen ab
+    ctx.lineTo(3.5, -37.6);
+    ctx.quadraticCurveTo(10.6, -37.2, 10.6, -31.5);
+    ctx.quadraticCurveTo(10, -21, 7, -13);
+    ctx.lineTo(-6, -13);
+    ctx.quadraticCurveTo(-9, -21, -9.6, -31.5);
+    ctx.quadraticCurveTo(-9.6, -37.2, -2.5, -37.6);
+    ctx.closePath();
+    ctx.fill();
+    // Hose (klassisch über dem Anzug)
+    ctx.fillStyle = '#5b21b6';
+    ctx.beginPath();
+    ctx.moveTo(-6.4, -14.5); ctx.lineTo(7.4, -14.5); ctx.lineTo(7.8, -10.6);
+    ctx.quadraticCurveTo(0.5, -8.4, -6.8, -10.6);
+    ctx.closePath();
     ctx.fill();
     // Gürtel
     ctx.fillStyle = INDIGO_LL;
-    ctx.fillRect(-9.5, -16, 19, 3.4);
+    ctx.fillRect(-6.8, -16.4, 14.6, 3);
     ctx.fillStyle = GOLD;
-    rr(-2.6, -16.8, 5.2, 5, 1.2); ctx.fill();
+    rr(-2.1, -17.2, 5.2, 4.6, 1.2); ctx.fill();
     // Brust-Emblem mit AGP-Logo
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0.5, -26, 6.6, 0, Math.PI * 2); ctx.fill();
-    drawLogo(0.5, -26, 9.4, INDIGO, 1.5);
+    ctx.beginPath(); ctx.arc(0.6, -27.5, 6.4, 0, Math.PI * 2); ctx.fill();
+    drawLogo(0.6, -27.5, 9.2, INDIGO, 1.5);
 
     // vorderer Arm (die zugewandte Schulter)
-    ctx.strokeStyle = '#3730a3';
-    ctx.lineWidth = 4.2;
-    ctx.beginPath(); ctx.moveTo(-6, -31); ctx.lineTo(-8 - sw, -20); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(-8 - sw, -19, 2.6, 0, Math.PI * 2); ctx.fill();
+    glove(limb(-6.4, -32, (airborne ? -0.7 : -0.15) - sw, 6, (airborne ? -0.2 : 0.35) - sw, 5.6, 4.4, 3.8, '#3730a3'), 2.6);
 
     // Kopf
     ctx.fillStyle = '#f2c6a0';
