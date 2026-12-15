@@ -1696,59 +1696,102 @@ function mount(container) {
   function drawGround(s, bottom, theme) {
     const { x, y, w } = s;
     const h = bottom - y + 30;
+    // Muster nur im sichtbaren Teil zeichnen (Bodenstücke sind oft viel breiter als der Bildschirm);
+    // Raster am Stück ausgerichtet, damit nichts beim Scrollen springt
+    const m = ctx.getTransform(), vl = -m.e / m.a - 10, vr = (cv.width - m.e) / m.a + 10;
+    const from = st => x + Math.max(0, Math.floor((vl - x) / st) * st);
+    const vgrad = (c0, c1, y0, y1) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, c0); g.addColorStop(1, c1); return g; };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y - 2, w, h + 2); ctx.clip();
     if (theme === 0) {
-      ctx.fillStyle = '#334155';
+      // Büro: Teppichfliesen auf der Betondecke
+      ctx.fillStyle = vgrad('#3a4258', '#141826', y + 12, y + 100);
       rr(x, y, w, h, 6); ctx.fill();
-      ctx.fillStyle = '#64748b';
-      rr(x, y, w, 8, 4); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      for (let i = 0; i < w; i += 10) ctx.fillRect(x + i, y + 10, 4, h);
-    } else if (theme === 1) {
-      ctx.fillStyle = '#475569';
-      rr(x, y, w, h, 3); ctx.fill();
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1.5;
-      for (let i = 30; i < w; i += 30) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i, y + 28); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(x, y + 28); ctx.lineTo(x + w, y + 28); ctx.stroke();
-      ctx.fillStyle = '#334155';
-      for (let i = 0; i < w - 10; i += 30) {
-        if (hash(s.seed + i) > 0.6) for (let d = 0; d < 9; d++) ctx.fillRect(x + i + 7 + (d % 3) * 6, y + 7 + Math.floor(d / 3) * 6, 3, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';   // Betonkörnung
+      for (let i = from(7); i < vr; i += 7) for (let r = 0; r < 5; r++) if (hash(i * 0.31 + r * 9.7) > 0.62) ctx.fillRect(i + hash(i + r) * 5, y + 18 + r * 11, 2, 2);
+      ctx.fillStyle = '#545e7c'; rr(x, y, w, 12, 4); ctx.fill();
+      ctx.fillStyle = '#7480a3'; ctx.fillRect(x + 2, y, w - 4, 2);
+      for (let i = from(4); i < vr; i += 4) {   // Flor
+        const k = hash(i * 0.7 + 3);
+        ctx.fillStyle = k > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
+        ctx.fillRect(i, y + 3 + Math.floor(k * 7), 2, 2);
       }
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(x, y, w, 3);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(x, y + 30, w, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      for (let i = from(48) + 48; i < vr; i += 48) ctx.fillRect(i, y + 2, 1, 10);   // Fliesenfugen
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x, y + 12, w, 3);
+    } else if (theme === 1) {
+      // Doppelboden: Platten auf Stelzen, darunter Kabel
+      ctx.fillStyle = vgrad('#0b1220', '#020617', y + 30, y + 120);
+      ctx.fillRect(x, y + 28, w, h - 28);
+      for (let i = from(30); i < vr; i += 30) {
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(i + 13, y + 30, 4, 58);
+        ctx.fillStyle = '#334155'; ctx.fillRect(i + 9, y + 30, 12, 3); ctx.fillRect(i + 10, y + 86, 10, 3);
+      }
+      ctx.lineWidth = 2.5;
+      for (const [c, dy, k] of [['#1d4ed8', 42, 1], ['#b45309', 50, 2], ['#15803d', 58, 3]]) {
+        ctx.strokeStyle = c; ctx.beginPath();
+        for (let i = from(90); i < vr; i += 90) { ctx.moveTo(i, y + dy); ctx.quadraticCurveTo(i + 45, y + dy + 6 + k * 3, i + 90, y + dy); }
+        ctx.stroke();
+      }
+      ctx.fillStyle = vgrad('#64748b', '#3f4b5e', y, y + 28);
+      ctx.fillRect(x, y, w, 28);
+      for (let i = from(30); i < vr; i += 30) {
+        ctx.fillStyle = 'rgba(203,213,225,0.5)'; ctx.fillRect(i + 1, y, 28, 2);      // Kante oben
+        ctx.fillStyle = 'rgba(203,213,225,0.15)'; ctx.fillRect(i + 1, y + 2, 1, 24);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(i + 1, y + 25, 29, 3);      // Kante unten
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(i, y, 1, 28);                         // Fuge
+        if (hash(i * 0.11 + 7) > 0.55) {                                              // Lochplatte
+          ctx.fillStyle = '#1e293b';
+          for (let d = 0; d < 15; d++) ctx.fillRect(i + 6 + (d % 5) * 4, y + 7 + Math.floor(d / 5) * 5, 2, 2);
+        }
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y + 28, w, 3);
     } else if (theme === 2) {
-      ctx.fillStyle = '#92400e';
-      rr(x, y, w, h, 4); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-      ctx.lineWidth = 1;
+      // Parkett: Dielen mit Farbstreuung und Maserung, lackierte Kante; darunter der Balken
+      ctx.fillStyle = vgrad('#3b1d0a', '#140a03', y + 40, y + 120);
+      ctx.fillRect(x, y + 38, w, h - 38);
       for (let r = 0; r < 4; r++) {
         const yy = y + 4 + r * 9;
-        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke();
-        for (let i = (r % 2) * 22; i < w; i += 44) { ctx.beginPath(); ctx.moveTo(x + i, yy); ctx.lineTo(x + i, yy + 9); ctx.stroke(); }
+        for (let i = from(44) - (r % 2) * 22; i < vr; i += 44) {
+          const k = hash(i * 0.13 + r * 3.3);
+          ctx.fillStyle = `hsl(${22 + k * 10}, ${58 + k * 14}%, ${27 + k * 10}%)`;
+          ctx.fillRect(i, yy, 44, 9);
+          ctx.strokeStyle = 'rgba(50,20,4,0.35)'; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(i + 3, yy + 3 + k * 3); ctx.quadraticCurveTo(i + 22, yy + 1 + k * 5, i + 41, yy + 4 + k * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,220,180,0.12)'; ctx.fillRect(i + 1, yy, 42, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(i, yy, 1, 9);
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, yy + 8, w, 1);
       }
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(x, y, w, 4);
-      ctx.fillStyle = '#451a03';
-      ctx.fillRect(x, y + 40, w, h);
+      ctx.fillStyle = '#b8682a'; ctx.fillRect(x, y, w, 4);
+      ctx.fillStyle = 'rgba(255,236,210,0.45)'; ctx.fillRect(x, y, w, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x, y + 40, w, 3);
     } else {
-      ctx.fillStyle = '#052e16';
+      // Quellcode: Editor-Zeilen mit Syntaxfarben, leuchtende Oberkante
+      ctx.fillStyle = vgrad('#063a1d', '#010d06', y, y + 90);
       rr(x, y, w, h, 4); ctx.fill();
-      ctx.strokeStyle = GREEN;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x + 2, y + 1); ctx.lineTo(x + w - 2, y + 1); ctx.stroke();
-      ctx.fillStyle = 'rgba(34,197,94,0.35)';
+      const TOK = ['rgba(34,197,94,0.5)', 'rgba(134,239,172,0.45)', 'rgba(56,189,248,0.4)', 'rgba(250,204,21,0.35)', 'rgba(244,114,182,0.35)'];
       for (let r = 0; r < 4; r++) {
-        let cx = x + 8 + (r % 2) * 16;
+        let cx = x + 8 + Math.floor(hash(s.seed + r * 5) * 3) * 12;   // Einrückung
         while (cx < x + w - 20) {
           const lw = 10 + hash(s.seed + r * 7 + cx) * 40;
           if (cx + lw > x + w - 8) break;
-          ctx.fillRect(cx, y + 9 + r * 10, lw, 4);
+          if (cx + lw > vl && cx < vr) {
+            ctx.fillStyle = TOK[Math.floor(hash(s.seed + r * 13 + cx * 0.7) * TOK.length)];
+            ctx.fillRect(cx, y + 9 + r * 10, lw, 4);
+          }
           cx += lw + 8;
         }
       }
+      ctx.shadowColor = GREEN; ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 1); ctx.lineTo(x + w - 2, y + 1); ctx.stroke();
+      ctx.shadowBlur = 0;
     }
+    // Stirnseiten an Abgründen: links etwas Licht, rechts Schatten
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x, y + 2, 2, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + w - 3, y + 2, 3, h);
+    ctx.restore();
   }
 
   function drawBlock(s, theme) {
@@ -1821,53 +1864,176 @@ function mount(container) {
     }
   }
 
-  function drawPlat(s, theme) {
+  // zweite Plattform-Variante je Theme; welche kommt, entscheidet der Seed der Plattform
+  function drawPlatAlt(s, theme) {
     const { x, y, w, h } = s;
+    const vgrad = (y0, y1, ...cols) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c));
+      return g;
+    };
     if (theme === 0) {
-      // Regalbrett mit Konsolen
-      ctx.fillStyle = '#64748b';
-      for (const k of [0.2, 0.8]) { ctx.fillRect(x + w * k - 2, y + h - 2, 4, 14); }
-      ctx.fillStyle = '#b45309';
-      rr(x, y, w, h, 3); ctx.fill();
-      ctx.fillStyle = '#d97706';
-      ctx.fillRect(x + 2, y + 2, w - 4, 3);
-    } else if (theme === 1) {
-      // Kabeltrasse
-      ctx.strokeStyle = '#a3a3a3'; ctx.lineWidth = 2;
-      rr(x, y, w, h, 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(163,163,163,0.35)';
-      ctx.fill();
-      const cc = ['#2563eb', '#eab308', '#dc2626', GREEN];
-      for (let i = 0; i < 4; i++) {
-        ctx.strokeStyle = cc[i]; ctx.lineWidth = 2;
-        ctx.beginPath();
-        const cx = x + 12 + i * (w - 24) / 3;
-        ctx.moveTo(cx, y + h);
-        ctx.quadraticCurveTo(cx + 6, y + h + 14 + i * 3, cx + 14, y + h);
-        ctx.stroke();
+      // Glasregal: Milchglas mit heller Kante und Spiegelung, Chromhalter an den Enden
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; rr(x + 6, y + h, w - 12, 3, 1.5); ctx.fill();
+      ctx.fillStyle = vgrad(y, y + h, 'rgba(219,234,254,0.55)', 'rgba(147,197,253,0.3)');
+      rr(x, y + 1, w, h - 2, 1); ctx.fill();
+      ctx.fillStyle = 'rgba(147,197,253,0.35)'; ctx.fillRect(x, y + h - 4, w, 3);   // dicke Glaskante, leicht grünlich-blau
+      ctx.strokeStyle = 'rgba(239,246,255,0.85)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 1.5); ctx.lineTo(x + w - 2, y + 1.5); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      for (const k of [0.25, 0.32, 0.7]) { ctx.beginPath(); ctx.moveTo(x + w * k, y + 2); ctx.lineTo(x + w * k + 6, y + 2); ctx.lineTo(x + w * k + 1, y + h - 4); ctx.lineTo(x + w * k - 5, y + h - 4); ctx.fill(); }
+      for (const ex of [x - 1, x + w - 7]) {
+        ctx.fillStyle = vgrad(y, y + h, '#f1f5f9', '#64748b', '#cbd5e1');
+        rr(ex, y + 1, 8, h - 2, 2); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.4)'; ctx.fillRect(ex + 2, y + h / 2 - 0.5, 4, 1);
       }
-      ctx.strokeStyle = '#d4d4d4'; ctx.lineWidth = 1;
-      for (let i = 8; i < w; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i, y + h); ctx.stroke(); }
+    } else if (theme === 1) {
+      // herausgezogener 1U-Server: Blechfront mit Lüftungsschlitzen, Laufwerken, LEDs und Griffen
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(x + 4, y + h, w - 8, 3, 1.5); ctx.fill();
+      ctx.fillStyle = vgrad(y, y + h, '#94a3b8', '#475569', '#334155');
+      rr(x, y, w, h, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 2, y + 0.5, w - 4, 1);
+      ctx.fillStyle = '#1e293b';
+      for (let i = x + 12; i < x + w * 0.45; i += 4) ctx.fillRect(i, y + 4, 2, h - 8);   // Lüftung
+      const bays = Math.max(1, Math.floor((w * 0.4) / 13));
+      for (let i = 0; i < bays; i++) {                                                     // Laufwerke
+        const bx = x + w * 0.5 + i * 13;
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(bx, y + 3.5, 11, h - 7);
+        ctx.fillStyle = Math.sin(time * (4 + hash(s.seed + i) * 6) + i) > 0 ? '#22c55e' : '#14532d';
+        ctx.fillRect(bx + 8, y + 5, 2, 2);
+      }
+      for (const ex of [x + 1, x + w - 7]) {                                               // Griffe
+        ctx.fillStyle = vgrad(y, y + h, '#e2e8f0', '#64748b');
+        rr(ex, y + 2, 6, h - 4, 1.5); ctx.fill();
+        ctx.fillStyle = '#334155'; ctx.fillRect(ex + 2, y + 4, 2, h - 8);
+      }
     } else if (theme === 2) {
-      // liegender Ordner
-      ctx.fillStyle = '#1d4ed8';
-      rr(x, y, w, h, 3); ctx.fill();
-      ctx.fillStyle = '#fafaf9';
-      ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(x + w * 0.3, y + 6, w * 0.4, h - 12);
+      // zwei liegende Leitz-Ordner übereinander, Rücken mit Etikett und Griffloch
+      const half = h / 2, cols = [['#1d4ed8', '#1e3a8a'], ['#15803d', '#14532d']];
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(x + 4, y + h - 1, w - 6, 4, 2); ctx.fill();
+      for (let i = 0; i < 2; i++) {
+        const by = y + i * half, ox = i ? 3 : 0, bw = w - 3;
+        ctx.fillStyle = vgrad(by, by + half, ...cols[(i + Math.floor(hash(s.seed) * 2)) % 2]);
+        rr(x + ox, by, bw, half, 2); ctx.fill();
+        ctx.fillStyle = '#fafaf9'; ctx.fillRect(x + ox + bw * 0.3, by + 2, bw * 0.3, half - 4);       // Etikett
+        ctx.fillStyle = 'rgba(30,41,59,0.5)'; ctx.fillRect(x + ox + bw * 0.33, by + half / 2 - 0.5, bw * 0.2, 1);
+        ctx.fillStyle = '#0c0a09'; ctx.beginPath(); ctx.arc(x + ox + bw * 0.8, by + half / 2, 2, 0, Math.PI * 2); ctx.fill();   // Griffloch
+        ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x + ox + 2, by + 0.6, bw - 4, 1);
+      }
     } else {
-      ctx.fillStyle = '#14532d';
+      // Terminal-Fenster: Titelleiste mit drei Punkten, Prompt mit blinkendem Cursor
+      ctx.save(); ctx.translate(x + w / 2, y + h + 2); ctx.scale(w / 2, 12);
+      const ug = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      ug.addColorStop(0, 'rgba(34,197,94,0.25)'); ug.addColorStop(1, 'rgba(34,197,94,0)');
+      ctx.fillStyle = ug; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#020617'; rr(x, y, w, h, 4); ctx.fill();
+      ctx.fillStyle = '#1e293b'; rr(x, y, w, 5, 4); ctx.fill(); ctx.fillRect(x, y + 3, w, 2);
+      ['#ef4444', '#eab308', '#22c55e'].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 5 + i * 5, y + 2.5, 1.4, 0, Math.PI * 2); ctx.fill(); });
+      ctx.strokeStyle = 'rgba(74,222,128,0.7)'; ctx.lineWidth = 1; rr(x, y, w, h, 4); ctx.stroke();
+      const cmd = ['$ git push', '$ npm test', '$ audit', '$ deploy'][Math.floor(hash(s.seed + 2) * 4)];
+      ctx.font = '700 8px ui-monospace, Menlo, Consolas, monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4ade80';
+      ctx.fillText(cmd, x + 5, y + 10.5);
+      if (time % 1 < 0.5) ctx.fillRect(x + 6 + ctx.measureText(cmd).width, y + 7, 4, 7);
+    }
+  }
+
+  function drawPlat(s, theme) {
+    if (hash(s.seed + 5) > 0.5) return drawPlatAlt(s, theme);
+    const { x, y, w, h } = s;
+    const vgrad = (y0, y1, ...cols) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c));
+      return g;
+    };
+    if (theme === 0) {
+      // schwebendes Wandregal: Holzbrett mit Oberseite und Maserung, weicher Schatten an der Wand
+      ctx.save(); ctx.translate(x + w / 2, y + h + 3); ctx.scale(w / 2, 7);
+      const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      sg.addColorStop(0, 'rgba(0,0,0,0.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = vgrad(y + 5, y + h, '#b45309', '#7c3a0a');
+      rr(x, y + 4, w, h - 4, 2); ctx.fill();
+      ctx.fillStyle = vgrad(y, y + 5, '#f0a050', '#d97706');                              // Oberseite im Licht
+      rr(x, y, w, 5.5, 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(69,26,3,0.35)'; ctx.lineWidth = 0.8;
+      for (let i = 0; i < 2; i++) {
+        const gy = y + 8 + i * 3.5, k = hash(s.seed + i);
+        ctx.beginPath(); ctx.moveTo(x + 4, gy); ctx.bezierCurveTo(x + w * 0.3, gy - 1.5 + k * 3, x + w * 0.7, gy + 1.5 - k * 3, x + w - 4, gy); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + 3, y + 0.5, w - 6, 1);
+    } else if (theme === 1) {
+      // Kabeltrasse aus Gitterdraht, an Gewindestangen von der Decke
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      for (const k of [0.15, 0.85]) { ctx.beginPath(); ctx.moveTo(x + w * k, y - 400); ctx.lineTo(x + w * k, y + 2); ctx.stroke(); }
+      const cc = ['#2563eb', '#eab308', '#dc2626', GREEN];
+      // ein paar Kabel quellen am Ende aus der Trasse und hängen mit Stecker herunter (Seite je Trasse)
+      const side = hash(s.seed + 9) > 0.5 ? 1 : -1, ex = side > 0 ? x + w - 2 : x + 2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const cy = y + 5 + i * 2.4 + 1, drop = 16 + i * 7 + hash(s.seed + i) * 6, out = side * (4 + i * 5);
+        const tx = ex + out + side * 2, ty = cy + drop;
+        ctx.strokeStyle = cc[i]; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(ex - side * 4, cy);
+        ctx.bezierCurveTo(ex + out * 0.9, cy, ex + out, cy + drop * 0.3, tx, ty);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(tx - 1.8, ty, 3.6, 4);   // Stecker
+        ctx.fillStyle = '#64748b'; ctx.fillRect(tx - 1.8, ty + 3, 3.6, 1);
+      }
+      ctx.fillStyle = 'rgba(15,23,42,0.75)'; ctx.fillRect(x + 2, y + 3, w - 4, h - 5);     // Innenraum
+      for (let i = 0; i < 4; i++) {                                                         // Kabelbündel in der Trasse
+        ctx.fillStyle = cc[i];
+        ctx.fillRect(x + 3, y + 5 + i * 2.4, w - 6, 2);
+      }
+      ctx.strokeStyle = 'rgba(203,213,225,0.7)'; ctx.lineWidth = 1;                         // Gitter
+      ctx.beginPath();
+      for (let i = 6; i < w - 2; i += 7) { ctx.moveTo(x + i, y + 3); ctx.lineTo(x + i, y + h - 2); }
+      ctx.moveTo(x + 2, y + h * 0.55); ctx.lineTo(x + w - 2, y + h * 0.55);
+      ctx.stroke();
+      ctx.fillStyle = vgrad(y, y + 4, '#e2e8f0', '#94a3b8'); rr(x, y, w, 3.5, 1.5); ctx.fill();          // Oberkante
+      ctx.fillStyle = vgrad(y + h - 3, y + h, '#94a3b8', '#475569'); rr(x, y + h - 3, w, 3, 1.5); ctx.fill();
+    } else if (theme === 2) {
+      // liegendes dickes Buch: Ledereinband, Seitenblock, Rücken mit Goldbünden
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(x + 4, y + h - 1, w - 6, 4, 2); ctx.fill();
+      ctx.fillStyle = vgrad(y, y + h, '#7f1d1d', '#450a0a');
+      rr(x, y, w, h, 3); ctx.fill();
+      ctx.fillStyle = vgrad(y + 4, y + h - 3, '#fef3c7', '#e7d3a1');                         // Seiten
+      ctx.fillRect(x + 9, y + 4, w - 12, h - 7.5);
+      ctx.strokeStyle = 'rgba(120,90,40,0.35)'; ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      for (let yy = y + 5.5; yy < y + h - 4; yy += 1.6) { ctx.moveTo(x + 10, yy); ctx.lineTo(x + w - 4, yy); }
+      ctx.stroke();
+      ctx.fillStyle = vgrad(y, y + h, '#991b1b', '#5b0f0f'); rr(x, y, 10, h, 3); ctx.fill();   // Rücken
+      ctx.fillStyle = '#d4a017';
+      for (const yy of [y + 3, y + h - 5]) ctx.fillRect(x + 1.5, yy, 7, 1.8);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x + 3, y + 0.8, w - 6, 1.2);    // Glanz auf dem Deckel
+    } else {
+      // schwebendes Editor-Fenster: dunkles Glas, leuchtender Rand, Code in Syntaxfarben
+      ctx.save(); ctx.translate(x + w / 2, y + h + 2); ctx.scale(w / 2, 14);   // weiches Leuchten darunter
+      const ug = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      ug.addColorStop(0, 'rgba(34,197,94,0.3)'); ug.addColorStop(1, 'rgba(34,197,94,0)');
+      ctx.fillStyle = ug; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = vgrad(y, y + h, '#0b4a26', '#032212');
       rr(x, y, w, h, 5); ctx.fill();
+      ctx.shadowColor = GREEN; ctx.shadowBlur = 8;
       ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#86efac';
-      let cx = x + 6;
+      ctx.shadowBlur = 0;
+      const TOK = ['#86efac', '#38bdf8', '#facc15', '#f472b6', '#4ade80'];
+      let cx = x + 7;
       while (cx < x + w - 12) {
         const lw = 6 + hash(s.seed + cx) * 18;
         if (cx + lw > x + w - 6) break;
-        ctx.fillRect(cx, y + 6, lw, 4);
+        ctx.fillStyle = TOK[Math.floor(hash(s.seed * 3 + cx) * TOK.length)];
+        ctx.globalAlpha = 0.85;
+        rr(cx, y + 6, lw, 4, 2); ctx.fill();
         cx += lw + 5;
       }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x + 4, y + 1.5, w - 8, 1);
     }
   }
 
