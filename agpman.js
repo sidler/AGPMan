@@ -1953,8 +1953,8 @@ function mount(container) {
   // Zeichnen: Gegner
   // ---------------------------------------------------------------------------
   // Verlauf wie bei einer von oben links beleuchteten Kugel
-  function ball(x, y, r, light, mid, dark) {
-    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.1);
+  function ball(x, y, r, light, mid, dark, lx = 1) {   // lx = -1: Licht von rechts (für gespiegelte Zeichnungen)
+    const g = ctx.createRadialGradient(x - r * 0.35 * lx, y - r * 0.4, r * 0.1, x, y, r * 1.1);
     g.addColorStop(0, light); g.addColorStop(0.55, mid); g.addColorStop(1, dark);
     return g;
   }
@@ -2058,7 +2058,8 @@ function mount(container) {
       // Software-Bug: Marienkäfer, möglichst echt: Gliederbeine, gewölbte Deckflügel mit Glanz,
       // schwarzer Halsschild mit weißen Flecken, kleiner Kopf (Kopf zeigt in Laufrichtung)
       ctx.save();
-      ctx.scale(-e.dir, 1);
+      const m = -e.dir;   // Spiegelung; Licht und Glanz bleiben trotzdem oben links
+      ctx.scale(m, 1);
       // Beine: Hüfte -> Knie -> Fuß, abwechselnder Schritt; die der abgewandten Seite dunkler dahinter
       const leg = (hx, ph, col, w) => {
         const sw = Math.sin(t * 16 + ph) * 2.4;
@@ -2077,13 +2078,13 @@ function mount(container) {
       ctx.fillStyle = '#0c0a09';
       ctx.beginPath(); ctx.arc(-18.7, -8.7, 1, 0, Math.PI * 2); ctx.arc(-20.2, -4.9, 1, 0, Math.PI * 2); ctx.fill();
       // Kopf: groß genug für die großen Augen
-      ctx.fillStyle = ball(-11.5, -0.5, 5.6, '#52525b', '#18181b', '#000000');
+      ctx.fillStyle = ball(-11.5, -0.5, 5.6, '#52525b', '#18181b', '#000000', m);
       ctx.beginPath(); ctx.ellipse(-11.5, -0.3, 5.6, 5.2, 0, 0, Math.PI * 2); ctx.fill();
       // Seitenansicht: Unterseite als schwarzer Streifen unter dem Panzer
       ctx.fillStyle = '#0c0a09';
       ctx.beginPath(); ctx.ellipse(3, 3.6, 11, 2.4, 0, 0, Math.PI * 2); ctx.fill();
       // Halsschild: kleine schwarze Kuppel vor dem Panzer, ein weißer Seitenfleck
-      ctx.fillStyle = ball(-7.5, -1, 5, '#3f3f46', '#111111', '#000000');
+      ctx.fillStyle = ball(-7.5, -1, 5, '#3f3f46', '#111111', '#000000', m);
       ctx.beginPath(); ctx.ellipse(-7.5, 2, 4.6, 6.4, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#f5f5f4';
       ctx.beginPath(); ctx.ellipse(-8.8, -1.6, 1.7, 1.3, -0.3, 0, Math.PI * 2); ctx.fill();
@@ -2093,7 +2094,7 @@ function mount(container) {
       shell.ellipse(3, 3, 11.5, 11.5, 0, Math.PI, Math.PI * 2);
       shell.quadraticCurveTo(3, 5.4, -8.5, 3);
       shell.closePath();
-      ctx.fillStyle = ball(3, -2, 12, '#fca5a5', '#dc2626', '#7f1d1d');
+      ctx.fillStyle = ball(3, -2, 12, '#fca5a5', '#dc2626', '#7f1d1d', m);
       ctx.fill(shell);
       ctx.save();
       ctx.clip(shell);
@@ -2108,10 +2109,11 @@ function mount(container) {
       ctx.beginPath(); ctx.moveTo(-8.5, 3); ctx.quadraticCurveTo(3, 5.4, 14.5, 3); ctx.stroke();
       // Glanz: weicher Bogen oben links + harter Lichtpunkt
       ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.ellipse(3, 3, 9.2, 9.2, 0, Math.PI * 1.18, Math.PI * 1.45); ctx.stroke();
+      ctx.beginPath(); if (m > 0) ctx.ellipse(3, 3, 9.2, 9.2, 0, Math.PI * 1.18, Math.PI * 1.45);
+      else ctx.ellipse(3, 3, 9.2, 9.2, 0, -Math.PI * 0.45, -Math.PI * 0.18); ctx.stroke();
       ctx.restore();
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath(); ctx.ellipse(-0.6, -5.4, 1.4, 0.7, -0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(3 - 3.6 * m, -5.4, 1.4, 0.7, -0.6 * m, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       // große, böse Augen am Kopf (ungespiegelt)
       ctx.save();
