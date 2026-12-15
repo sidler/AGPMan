@@ -1576,45 +1576,47 @@ function mount(container) {
         ctx.fillStyle = '#e0f2fe'; ctx.fillRect(x - 30, 18, 60, 2);
       }
       // rote LED-Uhr, wie sie in Serverräumen hängt: echte Uhrzeit als 7-Segment-Anzeige, Doppelpunkt blinkt
-      const ux = viewW - 120, py = 100, now = new Date();
-      // Abhängung: Deckenplatte und zwei dünne Stangen
-      ctx.fillStyle = '#273449'; ctx.fillRect(ux - 20, 16, 40, 3);
-      ctx.fillStyle = '#334155'; ctx.fillRect(ux - 16, 19, 1.5, py - 19); ctx.fillRect(ux + 14.5, 19, 1.5, py - 19);
-      // Gehäuse: Metall mit Lichtkante oben
-      const hw = 70, hh = 28, hx = ux - hw / 2;
-      const hg = ctx.createLinearGradient(0, py, 0, py + hh);
-      hg.addColorStop(0, '#3b4a61'); hg.addColorStop(0.12, '#1f2937'); hg.addColorStop(1, '#0b1220');
-      ctx.fillStyle = hg; rr(hx, py, hw, hh, 4); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
-      // Anzeigefenster, rot getönt
-      const wx = hx + 4, wy = py + 4, ww = hw - 8, wh = hh - 8;
-      ctx.fillStyle = '#1a0405'; rr(wx, wy, ww, wh, 2); ctx.fill();
-      // Ziffern
-      const h2 = n => String(n).padStart(2, '0');
-      const str = h2(now.getHours()) + h2(now.getMinutes());
-      const dw = 9, dh = 14, gap = 3.5, colW = 5;
-      let dx = ux - (dw * 4 + gap * 3 + colW) / 2;
-      ctx.save();
-      ctx.translate(0, py + hh / 2 - dh / 2);
-      ctx.transform(1, 0, -0.08, 1, dh * 0.04, 0);   // leicht kursiv wie echte LED-Ziffern
-      for (let i = 0; i < 4; i++) {
-        seg7(dx, 0, dw, dh, +str[i]);
-        dx += dw + gap + (i === 1 ? colW : 0);
-        if (i === 1 && now.getMilliseconds() < 500) {
-          ctx.fillStyle = '#ff4d4d'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 4;
-          const cx2 = dx - colW / 2 - gap / 2;
-          ctx.fillRect(cx2 - 0.9, dh * 0.3, 1.8, 1.8); ctx.fillRect(cx2 - 0.9, dh * 0.66, 1.8, 1.8);
-          ctx.shadowBlur = 0;
+      if (state !== 'title') {   // auf dem Titelbild nicht, dort stört sie den Schriftzug
+        const ux = viewW - 120, py = 100, now = new Date();
+        // Abhängung: Deckenplatte und zwei dünne Stangen
+        ctx.fillStyle = '#273449'; ctx.fillRect(ux - 20, 16, 40, 3);
+        ctx.fillStyle = '#334155'; ctx.fillRect(ux - 16, 19, 1.5, py - 19); ctx.fillRect(ux + 14.5, 19, 1.5, py - 19);
+        // Gehäuse: Metall mit Lichtkante oben
+        const hw = 70, hh = 28, hx = ux - hw / 2;
+        const hg = ctx.createLinearGradient(0, py, 0, py + hh);
+        hg.addColorStop(0, '#3b4a61'); hg.addColorStop(0.12, '#1f2937'); hg.addColorStop(1, '#0b1220');
+        ctx.fillStyle = hg; rr(hx, py, hw, hh, 4); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+        // Anzeigefenster, rot getönt
+        const wx = hx + 4, wy = py + 4, ww = hw - 8, wh = hh - 8;
+        ctx.fillStyle = '#1a0405'; rr(wx, wy, ww, wh, 2); ctx.fill();
+        // Ziffern
+        const h2 = n => String(n).padStart(2, '0');
+        const str = h2(now.getHours()) + h2(now.getMinutes());
+        const dw = 9, dh = 14, gap = 3.5, colW = 5;
+        let dx = ux - (dw * 4 + gap * 3 + colW) / 2;
+        ctx.save();
+        ctx.translate(0, py + hh / 2 - dh / 2);
+        ctx.transform(1, 0, -0.08, 1, dh * 0.04, 0);   // leicht kursiv wie echte LED-Ziffern
+        for (let i = 0; i < 4; i++) {
+          seg7(dx, 0, dw, dh, +str[i]);
+          dx += dw + gap + (i === 1 ? colW : 0);
+          if (i === 1 && now.getMilliseconds() < 500) {
+            ctx.fillStyle = '#ff4d4d'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 4;
+            const cx2 = dx - colW / 2 - gap / 2;
+            ctx.fillRect(cx2 - 0.9, dh * 0.3, 1.8, 1.8); ctx.fillRect(cx2 - 0.9, dh * 0.66, 1.8, 1.8);
+            ctx.shadowBlur = 0;
+          }
         }
+        ctx.restore();
+        // Glas: schräger Lichtreflex
+        ctx.save();
+        rr(wx, wy, ww, wh, 2); ctx.clip();
+        const gg = ctx.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
+        gg.addColorStop(0, 'rgba(255,255,255,0.1)'); gg.addColorStop(0.45, 'rgba(255,255,255,0.03)'); gg.addColorStop(0.46, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gg; ctx.fillRect(wx, wy, ww, wh);
+        ctx.restore();
       }
-      ctx.restore();
-      // Glas: schräger Lichtreflex
-      ctx.save();
-      rr(wx, wy, ww, wh, 2); ctx.clip();
-      const gg = ctx.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
-      gg.addColorStop(0, 'rgba(255,255,255,0.1)'); gg.addColorStop(0.45, 'rgba(255,255,255,0.03)'); gg.addColorStop(0.46, 'rgba(255,255,255,0)');
-      ctx.fillStyle = gg; ctx.fillRect(wx, wy, ww, wh);
-      ctx.restore();
     } else if (theme === 2) {
       // Archiv mit Regalen voller Ordner
       const p1 = cx * 0.35;
@@ -3636,13 +3638,14 @@ function mount(container) {
   }
 
   function drawTitle() {
-    drawBackground(time * 30, 0);
+    const th = themeOf(startLevel);   // Kulisse passend zum gewählten Start-Level
+    drawBackground(time * 30, th);
     const cy = worldOY + GROUND_Y;
     // Bühne
     ctx.save();
     ctx.translate(0, worldOY);
-    drawBlock({ type: 'block', x: viewW / 2 - 28, y: GROUND_Y - 46, w: 56, h: 46, seed: 2 }, 0);
-    drawGround({ type: 'ground', x: -20, y: GROUND_Y, w: viewW + 40, h: 400, seed: 1 }, viewH - worldOY, 0);
+    drawBlock({ type: 'block', x: viewW / 2 - 28, y: GROUND_Y - 46, w: 56, h: 46, seed: 2 }, th);
+    drawGround({ type: 'ground', x: -20, y: GROUND_Y, w: viewW + 40, h: 400, seed: 1 }, viewH - worldOY, th);
     ctx.restore();
 
     // AGPMan springt hin und her über den Aktenschrank, landet, federt und dreht um
