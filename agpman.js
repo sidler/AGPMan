@@ -1692,13 +1692,20 @@ function mount(container) {
     ctx.beginPath(); ctx.ellipse(-3 + l, -2.4, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(5 - l, airborne ? -4.4 : -2.4, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
 
-    // hinterer Arm
+    // hinterer Arm: Dreiviertelansicht, die Schulter auf der Blickseite ist abgewandt
+    // (zeigt beim Werfen nach vorn, die Hand ragt dann vor dem Körper heraus)
+    const sw = moving ? Math.sin(run) * 4 : 0;
     ctx.strokeStyle = INDIGO_D;
     ctx.lineWidth = 4.2;
-    const sw = moving ? Math.sin(run) * 4 : 0;
-    ctx.beginPath(); ctx.moveTo(-6, -31); ctx.lineTo(-8 - sw, -20); ctx.stroke();
+    ctx.beginPath();
+    if (shootT > 0) { ctx.moveTo(6, -31); ctx.lineTo(16, -30); }
+    else { ctx.moveTo(6, -31); ctx.lineTo(8 + sw, -20); }
+    ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(-8 - sw, -19, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    if (shootT > 0) ctx.arc(17, -30, 2.8, 0, Math.PI * 2);
+    else ctx.arc(8 + sw, -19, 2.6, 0, Math.PI * 2);
+    ctx.fill();
 
     // Körper
     const g = ctx.createLinearGradient(-10, 0, 10, 0);
@@ -1718,18 +1725,12 @@ function mount(container) {
     ctx.beginPath(); ctx.arc(0.5, -26, 6.6, 0, Math.PI * 2); ctx.fill();
     drawLogo(0.5, -26, 9.4, INDIGO, 1.5);
 
-    // vorderer Arm (zeigt beim Werfen nach vorn)
+    // vorderer Arm (die zugewandte Schulter)
     ctx.strokeStyle = '#3730a3';
     ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    if (shootT > 0) { ctx.moveTo(6, -31); ctx.lineTo(16, -30); }
-    else { ctx.moveTo(6, -31); ctx.lineTo(8 + sw, -20); }
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, -31); ctx.lineTo(-8 - sw, -20); ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    if (shootT > 0) ctx.arc(17, -30, 2.8, 0, Math.PI * 2);
-    else ctx.arc(8 + sw, -19, 2.6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(-8 - sw, -19, 2.6, 0, Math.PI * 2); ctx.fill();
 
     // Kopf
     ctx.fillStyle = '#f2c6a0';
