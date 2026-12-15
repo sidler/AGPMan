@@ -2062,7 +2062,7 @@ function mount(container) {
       // Beine: Hüfte -> Knie -> Fuß, abwechselnder Schritt; die der abgewandten Seite dunkler dahinter
       const leg = (hx, ph, col, w) => {
         const sw = Math.sin(t * 16 + ph) * 2.4;
-        const lift = Math.max(0, Math.cos(t * 16 + ph)) * 1.2;
+        const lift = Math.max(0, -Math.cos(t * 16 + ph)) * 1.2;   // Fuß oben beim Vorschwingen, am Boden schiebt er nach hinten
         ctx.strokeStyle = col; ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(hx, 3); ctx.lineTo(hx + sw * 0.5 - 2.4, 6.5 - lift); ctx.lineTo(hx + sw - 1.5, 10 - lift); ctx.stroke();
       };
@@ -2801,7 +2801,8 @@ function mount(container) {
 
     // Gegner
     const savedP = P; P = null;
-    drawEnemy({ kind: 'bug', x: viewW / 2 + 120 + Math.sin(time) * 20, y: cy - 20, w: 28, h: 20, dir: -1, alive: true, t: time, hitT: 0 });
+    // Käfer schaut immer in Laufrichtung und dreht an den Wendepunkten um
+    drawEnemy({ kind: 'bug', x: viewW / 2 + 120 + Math.sin(time) * 20, y: cy - 20, w: 28, h: 20, dir: Math.cos(time) < 0 ? -1 : 1, alive: true, t: time, hitT: 0 });
     drawEnemy({ kind: 'vuln', x: viewW / 2 - 175, y: cy - 150 + Math.sin(time * 2) * 10, w: 28, h: 26, alive: true, t: time + 1, hitT: 0 });
     drawEnemy({ kind: 'checklist', x: viewW / 2 + 175, y: cy - 36, w: 30, h: 36, hp: 3, maxHp: 3, alive: true, t: time, hitT: 0 });
     drawEnemy({ kind: 'incident', x: viewW / 2 - 210, y: cy - 26 - Math.abs(Math.sin(time * 4)) * 24, w: 24, h: 26, alive: true, t: time, hitT: 0 });
