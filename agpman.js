@@ -1338,6 +1338,13 @@ function mount(container) {
     'git commit -m "fix: close audit finding"',
   ];
 
+  // Mondphase 0..1 (0 = Neumond, 0.5 = Vollmond) aus dem mittleren synodischen Monat ab dem Neumond am 6.1.2000.
+  // ponytail: mittlere Phase, weicht bis ca. einen Tag ab; reicht für die Hintergrundkulisse
+  function moonPhase() {
+    const days = (Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+    return ((days / 29.530588853) % 1 + 1) % 1;
+  }
+
   function drawBackground(cx, theme) {
     const key = theme + ':' + viewH;
     if (!bgGrad || bgGradKey !== key) {
@@ -1376,15 +1383,29 @@ function mount(container) {
         ctx.fillRect(sx, sy, hash(i * 5.3) > 0.85 ? 2 : 1, hash(i * 5.3) > 0.85 ? 2 : 1);
       }
       ctx.globalAlpha = 1;
-      // Mond mit Hof
-      const mx = viewW * 0.78, my = Math.max(60, hz * 0.24);
+      // Mond in der echten, aktuellen Mondphase (Nordhalbkugel: zunehmend rechts beleuchtet), Hof je nach Helligkeit
+      const mx = viewW * 0.78, my = Math.max(60, hz * 0.24), MR = 15;
+      const ph = moonPhase(), lit = (1 - Math.cos(ph * Math.PI * 2)) / 2;
       const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 70);
-      mg.addColorStop(0, 'rgba(254,243,199,0.28)'); mg.addColorStop(1, 'rgba(254,243,199,0)');
+      mg.addColorStop(0, `rgba(254,243,199,${0.28 * (0.15 + 0.85 * lit)})`); mg.addColorStop(1, 'rgba(254,243,199,0)');
       ctx.fillStyle = mg; ctx.fillRect(mx - 70, my - 70, 140, 140);
-      ctx.fillStyle = ball(mx, my, 15, '#fffbeb', '#fde68a', '#d6b35c');
-      ctx.beginPath(); ctx.arc(mx, my, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(46,42,94,0.9)';   // unbeleuchteter Teil mit etwas Erdschein
+      ctx.beginPath(); ctx.arc(mx, my, MR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(254,243,199,0.12)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.save();
+      ctx.translate(mx, my);
+      if (ph > 0.5) ctx.scale(-1, 1);          // abnehmend: links beleuchtet
+      const k = Math.cos(ph * Math.PI * 2);    // >0 Sichel, <0 Dreiviertel
+      ctx.beginPath();
+      ctx.arc(0, 0, MR, -Math.PI / 2, Math.PI / 2);
+      ctx.ellipse(0, 0, Math.max(0.01, MR * Math.abs(k)), MR, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+      ctx.clip();
+      ctx.fillStyle = ball(0, 0, MR, '#fffbeb', '#fde68a', '#d6b35c');
+      ctx.fillRect(-MR, -MR, MR * 2, MR * 2);
+      const sx = ph > 0.5 ? -1 : 1;            // Krater nur auf dem beleuchteten Teil, gespiegelt zurück an ihren Platz
       ctx.fillStyle = 'rgba(180,140,60,0.25)';
-      ctx.beginPath(); ctx.arc(mx + 4, my - 3, 3.2, 0, Math.PI * 2); ctx.arc(mx - 5, my + 5, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4 * sx, -3, 3.2, 0, Math.PI * 2); ctx.arc(-5 * sx, 5, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
       // ferne Skyline: dunstig und heller (Luftperspektive)
       const p0 = cx * 0.06;
       for (let i = Math.floor(p0 / 46) - 1; i < (p0 + viewW) / 46 + 2; i++) {
