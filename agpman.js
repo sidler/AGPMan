@@ -3328,6 +3328,63 @@ function mount(container) {
     if (footer && blink && performance.now() - stateTime > 450) text(footer, viewW / 2, y + 14, 15, INDIGO_L);
   }
 
+  // Titel-Schriftzug: AGP-Logo aus Glaskacheln + zweifarbiger Chrom-Schriftzug, kursiv wie das Logo
+  function drawWordmark(cx, cy, fs) {
+    const font = `900 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = font;
+    const mA = ctx.measureText('AGP'), wM = ctx.measureText('MAN').width;
+    const asc = mA.actualBoundingBoxAscent, desc = mA.actualBoundingBoxDescent;   // Baseline 'middle'
+    const capH = asc + desc, LOGO_H = 22.1;
+    const lw = capH * LOGO_W / LOGO_H, gap = fs * 0.2;
+    const total = lw + gap + mA.width + wM;
+    const k = Math.min(1, (viewW - 40) / total);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(k, k);
+    let x = -total / 2;
+    const midY = (desc - asc) / 2;
+
+    // Logo: Originalform (nur die Kachel oben rechts gefüllt), leuchtende Konturen
+    const lk = capH / LOGO_H;
+    ctx.save();
+    ctx.translate(x + lw / 2, midY);
+    ctx.scale(lk, lk);
+    ctx.translate(-LOGO_CX, -LOGO_CY);
+    ctx.lineJoin = 'miter';
+    ctx.shadowColor = 'rgba(129,140,248,0.9)';
+    for (const p of LOGO) {
+      ctx.shadowBlur = p.fill ? 18 : 10;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.3; ctx.stroke(p.path);
+      if (p.fill) { ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.fill(p.path); }
+    }
+    ctx.restore();
+    x += lw + gap;
+
+    // Schriftzug, leicht geneigt wie die Logokacheln
+    ctx.transform(1, 0, -0.14, 1, 0, 0);
+    ctx.font = font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const words = [
+      ['AGP', x, ['#e0e7ff', '#c7d2fe', '#818cf8', '#6366f1']],
+      ['MAN', x + mA.width, ['#ffffff', '#eef2ff', '#c7d2fe', '#e0e7ff']],
+    ];
+    // Tiefe: gestaffelte dunkle Ebenen nach unten
+    for (let i = 6; i >= 1; i--) {
+      ctx.fillStyle = i > 3 ? '#1e1b4b' : '#312e81';
+      for (const [w, wx] of words) ctx.fillText(w, wx + i * 0.3, i);
+    }
+    ctx.shadowColor = 'rgba(99,102,241,0.65)'; ctx.shadowBlur = 22;
+    ctx.strokeStyle = INDIGO_DD; ctx.lineWidth = fs / 12;
+    for (const [w, wx] of words) ctx.strokeText(w, wx, 0);
+    ctx.shadowBlur = 0;
+    // Chrom: harter Lichtwechsel in der Mitte
+    for (const [w, wx, c] of words) {
+      const g = ctx.createLinearGradient(0, -asc, 0, desc);
+      g.addColorStop(0, c[0]); g.addColorStop(0.5, c[1]); g.addColorStop(0.52, c[2]); g.addColorStop(1, c[3]);
+      ctx.fillStyle = g; ctx.fillText(w, wx, 0);
+    }
+    ctx.restore();
+  }
+
   function drawTitle() {
     drawBackground(time * 30, 0);
     const cy = worldOY + GROUND_Y;
@@ -3366,11 +3423,7 @@ function mount(container) {
     const scrim = ctx.createLinearGradient(0, 0, 0, top + 150);
     scrim.addColorStop(0, 'rgba(11,10,38,0.8)'); scrim.addColorStop(0.6, 'rgba(11,10,38,0.5)'); scrim.addColorStop(1, 'rgba(11,10,38,0)');
     ctx.fillStyle = scrim; ctx.fillRect(0, 0, viewW, top + 150);
-    ctx.save();
-    ctx.shadowColor = 'rgba(129,140,248,0.7)'; ctx.shadowBlur = 24;
-    drawLogo(viewW / 2 - 132, top + 16, 36, '#ffffff', 1.6);
-    text('AGPMAN', viewW / 2 + 20, top + 16, 56, '#ffffff', 'center', INDIGO);
-    ctx.restore();
+    drawWordmark(viewW / 2, top + 16, 56);
     ctx.letterSpacing = '3px';
     text('DER COMPLIANCE-HELD', viewW / 2, top + 58, 13, INDIGO_L, 'center', null);
     ctx.letterSpacing = '0px';
