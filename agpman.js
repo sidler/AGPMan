@@ -1730,7 +1730,7 @@ function mount(container) {
       ctx.font = '700 13px ui-monospace, Menlo, Consolas, monospace';
       ctx.textAlign = 'left';
       const tt = time / 3.2, seed = Math.floor(tt), ph = tt - seed;
-      if (hash(seed + 70) >= 0.7) {   // nur in ~30 % der Takte, also etwa alle 10 s
+      if (state !== 'title' && hash(seed + 70) >= 0.7) {   // nur im Spiel, in ~30 % der Takte, also etwa alle 10 s
         const line = CODE_LINES[Math.floor(hash(seed + 71) * CODE_LINES.length)];
         const n = Math.min(line.length, Math.floor(line.length * ph * 3));
         const a = Math.min(1, ph * 4) * Math.min(1, (1 - ph) * 3);
