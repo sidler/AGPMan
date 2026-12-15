@@ -1310,25 +1310,6 @@ function mount(container) {
     ctx.stroke();
   }
 
-  function shieldPath(x, y, s) {
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + s * 0.3, y + s * 0.12, x + s * 0.5, y + s * 0.08);
-    ctx.quadraticCurveTo(x + s * 0.52, y + s * 0.7, x, y + s);
-    ctx.quadraticCurveTo(x - s * 0.52, y + s * 0.7, x - s * 0.5, y + s * 0.08);
-    ctx.quadraticCurveTo(x - s * 0.3, y + s * 0.12, x, y);
-    ctx.closePath();
-  }
-  function drawShield(x, y, s, fill, stroke, logo) {
-    shieldPath(x, y, s);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (logo) drawLogo(x, y + s * 0.42, s * 0.55, '#ffffff', 1.6);
-  }
-
   // ---------------------------------------------------------------------------
   // Zeichnen: Kulissen
   // ---------------------------------------------------------------------------
@@ -3180,49 +3161,112 @@ function mount(container) {
     ctx.restore();
   }
 
-  function drawHUD() {
-    // Leben als Schilde
-    for (let i = 0; i < Math.max(3, P.lives); i++) {
-      if (i < P.lives) drawShield(18 + i * 22, 3, 19, INDIGO, '#ffffff', true);
-      else drawShield(18 + i * 22, 3, 19, 'rgba(0,0,0,0.35)', 'rgba(255,255,255,0.6)', false);
+  // Glaskarte im Stil der runden Knöpfe: dunkle Füllung, Glanz oben, feiner Ring
+  function glassPanel(x, y, w, h, r) {
+    ctx.fillStyle = 'rgba(15,12,46,0.55)'; rr(x, y, w, h, r); ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h * 0.5);
+    g.addColorStop(0, 'rgba(255,255,255,0.13)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; rr(x + 1, y + 1, w - 2, h * 0.5, Math.max(1, r - 1)); ctx.fill();
+    ctx.strokeStyle = 'rgba(224,231,255,0.3)'; ctx.lineWidth = 1; rr(x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.stroke();
+  }
+  // glänzende Füllleiste mit Spur
+  function hudBar(x, y, w, h, frac, c0, c1) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(x, y, w, h, h / 2); ctx.fill();
+    const fw = Math.max(0, w * clamp(frac, 0, 1));
+    if (fw < 1) return;
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, c0); g.addColorStop(1, c1);
+    ctx.fillStyle = g; rr(x, y, Math.max(h, fw), h, h / 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; rr(x + h / 2, y + 1, Math.max(0, fw - h), Math.max(1, h * 0.22), 1); ctx.fill();
+  }
+  let hudScore = 0, hudPopUntil = 0;
+  // Lebensschild: Wappenform aus Metall mit Facette links und AGP-Logo; verlorenes Leben nur als Umriss
+  function hudShield(x, y, alive) {
+    const hw = 10, h = 23;
+    const path = () => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + hw * 0.5, y + 2.2, x + hw, y + 1.6);
+      ctx.lineTo(x + hw, y + h * 0.45);
+      ctx.quadraticCurveTo(x + hw, y + h * 0.85, x, y + h);
+      ctx.quadraticCurveTo(x - hw, y + h * 0.85, x - hw, y + h * 0.45);
+      ctx.lineTo(x - hw, y + 1.6);
+      ctx.quadraticCurveTo(x - hw * 0.5, y + 2.2, x, y);
+      ctx.closePath();
+    };
+    if (!alive) {
+      path(); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(224,231,255,0.3)'; ctx.lineWidth = 1.2; ctx.stroke();
+      return;
     }
-    // Kapazitäts-Anzeige
-    const bx = 10, by = 28, bw = 96, bh = 11;
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    rr(bx, by, bw, bh, 5); ctx.fill();
-    const fw = Math.max(0, (bw - 4) * P.cap / 100);
-    if (fw > 2) {
-      const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      g.addColorStop(0, P.cap >= 10 ? '#818cf8' : '#fca5a5');
-      g.addColorStop(1, P.cap >= 10 ? '#c7d2fe' : '#fecaca');
-      ctx.fillStyle = g;
-      rr(bx + 2, by + 2, fw, bh - 4, 3.5); ctx.fill();
-    }
-    text('KAPAZITÄT', bx + bw + 6, by + bh / 2 + 0.5, 9, '#ffffff', 'left');
+    path();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#a5b4fc'); g.addColorStop(0.45, '#6366f1'); g.addColorStop(1, '#3730a3');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(15,12,46,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x - hw, y, hw, h);      // Facette: linke Hälfte im Licht
+    ctx.restore();
+    drawLogo(x, y + h * 0.47, 13, '#ffffff', 1.2);   // mittig; etwas unter der halben Höhe, weil das Schild oben breiter ist
+  }
 
-    // Punkte & Fortschritt bzw. Boss-Leiste
-    text(String(score), viewW / 2, 16, 18, '#fef08a');
+  function drawHUD() {
+    // Links: Leben und Kapazität auf einer Glaskarte
+    const nL = Math.max(3, P.lives), lw = Math.max(118, 18 + nL * 25);
+    glassPanel(8, 8, lw, 52, 12);
+    for (let i = 0; i < nL; i++) hudShield(24 + i * 25, 13, i < P.lives);
+    // Kaffeetasse als Symbol für die Kapazität
+    const mx = 17, my = 45;
+    ctx.fillStyle = '#e0e7ff'; rr(mx - 4, my - 4, 8, 9, 2); ctx.fill();
+    ctx.strokeStyle = '#e0e7ff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx + 4.5, my + 0.5, 2.5, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+    ctx.fillStyle = '#7c4a1e'; ctx.fillRect(mx - 3, my - 3, 6, 2);
+    const low = P.cap < 25, blinkLow = low && Math.sin(time * 8) > 0;
+    hudBar(28, my - 4, lw - 28, 9, P.cap / 100,
+        low ? '#ef4444' : '#818cf8', low ? (blinkLow ? '#fecaca' : '#f87171') : '#c7d2fe');
+
+    // Mitte: Punkte mit Münze, kurz aufploppend; darunter Fortschritt bzw. Boss-Leiste
+    if (score !== hudScore) { if (score > hudScore) hudPopUntil = time + 0.25; hudScore = score; }
+    const pop = clamp((hudPopUntil - time) / 0.25, 0, 1);
+    const sStr = String(score);
+    ctx.font = '900 18px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const sw = ctx.measureText(sStr).width, pw0 = sw + 38, px0 = viewW / 2 - pw0 / 2;
+    glassPanel(px0, 8, pw0, 26, 13);
+    ctx.fillStyle = ball(px0 + 14, 21, 7, '#fef9c3', '#facc15', '#a16207');
+    ctx.beginPath(); ctx.arc(px0 + 14, 21, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(px0 + 10.8, 21.2); ctx.lineTo(px0 + 13.2, 23.6); ctx.lineTo(px0 + 17.4, 18.4); ctx.stroke();
+    ctx.save();
+    ctx.translate(px0 + 26 + sw / 2, 21.5); ctx.scale(1 + pop * 0.25, 1 + pop * 0.25);
+    text(sStr, 0, 0, 18, pop > 0 ? '#ffffff' : '#fef08a', 'center', null);
+    ctx.restore();
     const b = lv.boss;
     if (b && !b.dead) {
-      // auf schmalen Bildschirmen unter die Kapazitäts-Anzeige rücken
-      const pw = Math.min(200, viewW * 0.36), px = viewW / 2 - pw / 2, py = viewW < 600 ? 50 : 30;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      rr(px, py, pw, 8, 4); ctx.fill();
-      ctx.fillStyle = b.hp > b.maxHp / 3 ? '#ef4444' : '#f97316';
-      rr(px, py, Math.max(6, pw * b.hp / b.maxHp), 8, 4); ctx.fill();
-      text(b.name, viewW / 2, py + 16, 10, '#fecaca');
-    } else if (!b) {
-      const pw = Math.min(160, viewW * 0.3), px = viewW / 2 - pw / 2;
+      const bw = Math.min(200, viewW * 0.36), bx = viewW / 2 - bw / 2, by = 42;
+      hudBar(bx, by, bw, 9, b.hp / b.maxHp, b.hp > b.maxHp / 3 ? '#b91c1c' : '#c2410c', b.hp > b.maxHp / 3 ? '#f87171' : '#fb923c');
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      rr(px, 30, pw, 5, 2.5); ctx.fill();
+      for (let i = 1; i < 10; i++) ctx.fillRect(bx + bw * i / 10, by + 1, 1, 7);   // Abschnitte
+      text(b.name, viewW / 2, by + 20, 11, '#fecaca');
+    } else if (!b) {
+      const bw = Math.min(160, viewW * 0.3), bx = viewW / 2 - bw / 2, by = 42;
       const prog = clamp(P.x / lv.goalX, 0, 1);
-      ctx.fillStyle = INDIGO_L;
-      rr(px, 30, Math.max(5, pw * prog), 5, 2.5); ctx.fill();
+      hudBar(bx, by, bw, 6, prog, INDIGO, INDIGO_L);
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INDIGO; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx + Math.max(3, bw * prog), by + 3, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#e0e7ff'; ctx.lineWidth = 1.2;                               // Zielfahne
+      ctx.beginPath(); ctx.moveTo(bx + bw + 6, by + 8); ctx.lineTo(bx + bw + 6, by - 5); ctx.stroke();
+      ctx.fillStyle = GREEN; ctx.beginPath(); ctx.moveTo(bx + bw + 6.5, by - 5); ctx.lineTo(bx + bw + 13, by - 2.5); ctx.lineTo(bx + bw + 6.5, by); ctx.fill();
     }
 
-    // Level + Knöpfe
+    // Rechts: Level als Kapsel neben den Knöpfen (schmal: darunter)
     const hb = hudButtons();
-    text('Level ' + lv.n, hb[hb.length - 1].x - 28, 26, 13, '#ffffff', 'right');
+    const lStr = 'Level ' + lv.n;
+    ctx.font = '900 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const lpw = ctx.measureText(lStr).width + 20;
+    const narrow = viewW < 600;
+    const lpx = narrow ? viewW - 9 - lpw : hb[hb.length - 1].x - hb[0].r - 8 - lpw, lpy = narrow ? 50 : 15;
+    glassPanel(lpx, lpy, lpw, 22, 11);
+    text(lStr, lpx + lpw / 2, lpy + 11.5, 12, '#ffffff', 'center', null);
     hb.forEach(drawIconButton);
 
     // Boss-Ankündigung
