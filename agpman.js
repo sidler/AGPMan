@@ -458,6 +458,7 @@ function mount(container) {
   let eshots = [];
   let popups = [];
   let clearInfo = null;
+  let newRecord = false;   // in diesem Durchlauf einen neuen Rekord aufgestellt
   let showTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
 
   function setState(s) { state = s; stateTime = performance.now(); }
@@ -478,6 +479,7 @@ function mount(container) {
 
   function startGame() {
     score = 0;
+    newRecord = false;
     loadLevel(startLevel, 3);
   }
 
@@ -759,7 +761,7 @@ function mount(container) {
   }
 
   function gameOver() {
-    if (score > best) { best = score; store('agpman_best', best); }
+    if (score > best) { best = score; newRecord = true; store('agpman_best', best); }
     sfx.over();
     startLevel = lv.n; // Neustart ab dem Level, in dem es passiert ist
     setState('over');
@@ -1074,7 +1076,7 @@ function mount(container) {
       const levelBonus = lv.boss ? 1500 : 500;
       score += capBonus + lifeBonus + levelBonus;
       clearInfo = { capBonus, lifeBonus, levelBonus };
-      if (score > best) { best = score; store('agpman_best', best); }
+      if (score > best) { best = score; newRecord = true; store('agpman_best', best); }
       sfx.clear();
       for (let i = 0; i < 4; i++) burst(lv.goalX, GROUND_Y - 200 + i * 30, 12, GOLD, 220, 'spark');
       setState('clear');
@@ -3320,59 +3322,152 @@ function mount(container) {
     drawCheck(btns.shoot.x, btns.shoot.y, btns.shoot.r * 0.85, GREEN, '#ffffff');
   }
 
-  function panel(lines, footer) {
-    ctx.fillStyle = 'rgba(15,13,46,0.65)';
-    ctx.fillRect(0, 0, viewW, viewH);
-    const blink = Math.sin(time * 5) > -0.3;
-    let y = viewH / 2 - (lines.length * 26) / 2 - 10;
-    for (const l of lines) {
-      text(l.t, viewW / 2, y, l.s || 16, l.c || '#ffffff');
-      y += (l.s || 16) + 12;
-    }
-    if (footer && blink && performance.now() - stateTime > 450) text(footer, viewW / 2, y + 14, 15, INDIGO_L);
+  // Text, der notfalls kleiner wird, damit er in maxW passt
+  function fitText(str, x, y, size, color, maxW) {
+    ctx.font = `900 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    const w = ctx.measureText(str).width;
+    text(str, x, y, w > maxW ? size * maxW / w : size, color, 'center', null);
   }
 
-  // Pause: abgedunkelte Szene mit Vignette, Glaskarte mit dampfender Tasse, Spielstand und sanft pulsierendem Hinweis
-  function drawPause() {
+  // Rundes Abzeichen mit Lichthof: grüner Haken (bestanden) oder rotes Kreuz (verweigert)
+  function drawBadge(x, y, ok) {
+    const [c0, c1, glow] = ok ? ['#4ade80', '#15803d', '74,222,128'] : ['#f87171', '#b91c1c', '248,113,113'];
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, 50);
+    halo.addColorStop(0, `rgba(${glow},0.35)`); halo.addColorStop(1, `rgba(${glow},0)`);
+    ctx.fillStyle = halo; ctx.fillRect(x - 50, y - 50, 100, 100);
+    const r = 24 * (1 + 0.03 * Math.sin(time * 3));
+    const g = ctx.createLinearGradient(0, y - r, 0, y + r);
+    g.addColorStop(0, c0); g.addColorStop(1, c1);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath(); ctx.ellipse(x - r * 0.25, y - r * 0.45, r * 0.55, r * 0.28, -0.4, 0, Math.PI * 2); ctx.fill();
+    if (ok) {
+      drawCheck(x - 1, y + 1, r * 0.95, '#ffffff', null);
+      for (let i = 0; i < 4; i++) {   // Funkeln kreist um das Abzeichen
+        const a = time * 0.9 + i * Math.PI / 2, tw = 0.5 + 0.5 * Math.sin(time * 4 + i * 1.7);
+        drawSparkle(x + Math.cos(a) * (r + 13), y + Math.sin(a) * (r + 9), 2.5 + tw * 3, `rgba(254,240,138,${0.4 + tw * 0.6})`);
+      }
+    } else {
+      const k = r * 0.38;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
+    }
+  }
+
+  // Punktzahl mit Münze, mittig
+  function drawScoreLine(cx, y, extra) {
+    const str = String(score);
+    ctx.font = '900 22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const tw = ctx.measureText(str).width, x0 = cx - (tw + 24) / 2;
+    ctx.save(); ctx.translate(x0 + 9, y); ctx.scale(0.95, 0.95);
+    drawItem({ type: 'point', x: 0, y: 0, t: 0 });
+    ctx.restore();
+    text(str, x0 + 24 + tw / 2, y + 1, 22, '#fef08a', 'center', null);
+    if (extra) text(extra, cx, y + 22, 11, INDIGO_LL, 'center', null);
+  }
+
+  // Pause, Level bestanden, Spiel verloren: abgedunkelte Szene mit Vignette und Glaskarte
+  function drawCard() {
     const vg = ctx.createRadialGradient(viewW / 2, viewH / 2, 0, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
     vg.addColorStop(0, 'rgba(11,10,38,0.55)'); vg.addColorStop(1, 'rgba(11,10,38,0.88)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW, viewH);
 
-    const w = Math.min(300, viewW - 32), h = 214;
-    const x = viewW / 2 - w / 2, y = Math.max(54, viewH / 2 - h / 2);
+    let title, tColor, tGlow, sub, bodyH, body, prompt;
+    if (state === 'pause') {
+      title = 'PAUSE'; tColor = '#ffffff'; tGlow = 'rgba(129,140,248,0.8)'; sub = 'Kurze Kaffeepause';
+      bodyH = 30;
+      body = (mx, y) => text('Level ' + lv.n + ' · ' + THEMES[lv.theme].name + '   ·   ' + score + ' Punkte', mx, y + 4, 12, INDIGO_LL, 'center', null);
+      prompt = showTouch ? 'Tippen zum Weiterspielen' : 'Leertaste oder P zum Weiterspielen';
+    } else if (state === 'clear') {
+      title = 'LEVEL ' + lv.n + ' BESTANDEN'; tColor = '#ffffff'; tGlow = 'rgba(74,222,128,0.7)';
+      sub = lv.boss ? 'Testat erteilt – ' + lv.boss.name + ' ist erledigt!' : 'Uneingeschränkter Bestätigungsvermerk';
+      bodyH = 94;
+      body = (mx, y, w) => {
+        // Boni als kleine Kapseln
+        const pills = [['Level', clearInfo.levelBonus], ['Leben', clearInfo.lifeBonus], ['Kapazität', clearInfo.capBonus]];
+        ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        const ws = pills.map(([l, v]) => ctx.measureText(l + ' +' + v).width + 16);
+        const tot = ws.reduce((a, b) => a + b, 0) + 6 * (ws.length - 1);
+        const k = Math.min(1, (w - 24) / tot);
+        let px = mx - tot * k / 2;
+        ctx.save(); ctx.translate(px, y + 4); ctx.scale(k, k); px = 0;
+        pills.forEach(([l, v], i) => {
+          ctx.fillStyle = 'rgba(74,222,128,0.14)'; rr(px, -10, ws[i], 20, 10); ctx.fill();
+          ctx.strokeStyle = 'rgba(134,239,172,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+          text(l + ' +' + v, px + ws[i] / 2, 0.5, 11, '#bbf7d0', 'center', null);
+          px += ws[i] + 6;
+        });
+        ctx.restore();
+        drawScoreLine(mx, y + 40, newRecord ? 'Neuer Rekord!' : 'Rekord: ' + best);
+      };
+      prompt = (showTouch ? 'Tippen' : 'Leertaste') + ' für Level ' + (lv.n + 1) + (isBossLevel(lv.n + 1) ? ' (Boss!)' : '');
+    } else {
+      title = 'TESTAT VERWEIGERT'; tColor = '#fecaca'; tGlow = 'rgba(248,113,113,0.7)';
+      sub = 'Die Feststellungen haben gewonnen … diesmal.';
+      bodyH = 90;
+      body = (mx, y) => {
+        drawScoreLine(mx, y + 12);
+        if (newRecord) {
+          ctx.font = '800 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+          const bw = ctx.measureText('NEUER REKORD!').width + 18;
+          const g = ctx.createLinearGradient(0, y + 26, 0, y + 46);
+          g.addColorStop(0, '#fde047'); g.addColorStop(1, '#f59e0b');
+          ctx.fillStyle = g; rr(mx - bw / 2, y + 30, bw, 18, 9); ctx.fill();
+          text('NEUER REKORD!', mx, y + 39.5, 11, '#451a03', 'center', null);
+        } else text('Rekord: ' + best, mx, y + 38, 11, INDIGO_LL, 'center', null);
+        text('Erreicht: Level ' + lv.n + ' · ' + THEMES[lv.theme].name, mx, y + 58, 11, INDIGO_LL, 'center', null);
+      };
+      prompt = (showTouch ? 'Tippen' : 'Leertaste') + ': Neustart ab Level ' + startLevel;
+    }
+
+    const w = Math.min(340, viewW - 32), h = 186 + bodyH;
+    const mx = viewW / 2, x = mx - w / 2, y = Math.max(54, viewH / 2 - h / 2);
+    // Karte springt kurz auf
+    const age = (performance.now() - stateTime) / 1000;
+    const pop = age < 0.25 ? 1 - Math.pow(1 - age / 0.25, 3) : 1;
+    ctx.save();
+    ctx.globalAlpha = pop;
+    ctx.translate(mx, y + h / 2); ctx.scale(0.94 + 0.06 * pop, 0.94 + 0.06 * pop); ctx.translate(-mx, -(y + h / 2));
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
     ctx.fillStyle = 'rgba(15,12,46,0.6)'; rr(x, y, w, h, 18); ctx.fill();
     ctx.restore();
     glassPanel(x, y, w, h, 18);
 
-    // Tasse mit warmem Lichthof
-    const mx = viewW / 2, my = y + 52;
-    const halo = ctx.createRadialGradient(mx, my, 0, mx, my, 46);
-    halo.addColorStop(0, 'rgba(251,191,36,0.22)'); halo.addColorStop(1, 'rgba(251,191,36,0)');
-    ctx.fillStyle = halo; ctx.fillRect(mx - 46, my - 46, 92, 92);
-    ctx.save();
-    ctx.translate(mx, my); ctx.scale(1.9, 1.9);
-    drawItem({ type: 'coffee', x: 0, y: 0, t: time });
-    ctx.restore();
+    const iy = y + 52;
+    if (state === 'pause') {
+      // Tasse mit warmem Lichthof
+      const halo = ctx.createRadialGradient(mx, iy, 0, mx, iy, 46);
+      halo.addColorStop(0, 'rgba(251,191,36,0.22)'); halo.addColorStop(1, 'rgba(251,191,36,0)');
+      ctx.fillStyle = halo; ctx.fillRect(mx - 46, iy - 46, 92, 92);
+      ctx.save(); ctx.translate(mx, iy); ctx.scale(1.9, 1.9);
+      drawItem({ type: 'coffee', x: 0, y: 0, t: time });
+      ctx.restore();
+    } else drawBadge(mx, iy, state === 'clear');
 
+    // Titel gesperrt und leuchtend, schrumpft auf schmalen Karten
     ctx.save();
-    ctx.letterSpacing = '6px';
-    ctx.shadowColor = 'rgba(129,140,248,0.8)'; ctx.shadowBlur = 18;
-    text('PAUSE', mx + 3, y + 112, 30, '#ffffff', 'center', null);
+    const sp = title.length > 6 ? 3 : 6;
+    ctx.letterSpacing = sp + 'px';
+    ctx.font = '900 30px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const tw = ctx.measureText(title).width;
+    ctx.shadowColor = tGlow; ctx.shadowBlur = 18;
+    text(title, mx + sp / 2, y + 112, Math.min(30, 30 * (w - 32) / tw), tColor, 'center', null);
     ctx.restore();
     ctx.letterSpacing = '0px';
-    text('Kurze Kaffeepause', mx, y + 138, 13, INDIGO_L, 'center', null);
+    fitText(sub, mx, y + 138, 13, INDIGO_L, w - 32);
 
-    // Spielstand
     ctx.fillStyle = 'rgba(224,231,255,0.15)'; ctx.fillRect(x + 24, y + 156, w - 48, 1);
-    text('Level ' + lv.n + ' · ' + THEMES[lv.theme].name + '   ·   ' + score + ' Punkte', mx, y + 172, 12, INDIGO_LL, 'center', null);
+    body(mx, y + 168, w);
 
-    // Hinweis pulsiert sanft wie auf dem Titel
-    ctx.globalAlpha = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(time * 3.5));
-    text(showTouch ? 'Tippen zum Weiterspielen' : 'Leertaste oder P zum Weiterspielen', mx, y + 196, 13, '#ffffff', 'center', null);
-    ctx.globalAlpha = 1;
-    hudButtons().forEach(drawIconButton);   // Knöpfe bleiben über dem Schleier bedienbar
+    // Hinweis erst nach kurzer Sperre (gegen versehentliches Weitertippen), pulsiert sanft
+    if (state === 'pause' || age > 0.45) {
+      ctx.globalAlpha = pop * (0.6 + 0.4 * (0.5 + 0.5 * Math.sin(time * 3.5)));
+      fitText(prompt, mx, y + h - 20, 13, '#ffffff', w - 24);
+    }
+    ctx.restore();
+    if (state === 'pause') hudButtons().forEach(drawIconButton);   // Knöpfe bleiben über dem Schleier bedienbar
   }
 
   // Titel-Schriftzug: AGP-Logo aus Glaskacheln + zweifarbiger Chrom-Schriftzug, kursiv wie das Logo
@@ -3558,23 +3653,7 @@ function mount(container) {
     ctx.restore();
     drawHUD();
     if (showTouch && state === 'play') drawControls();
-    if (state === 'pause') {
-      drawPause();
-    } else if (state === 'clear') {
-      panel([
-        { t: 'Level ' + lv.n + ' bestanden!', s: 30, c: INDIGO_L },
-        { t: lv.boss ? 'Testat erteilt – ' + lv.boss.name + ' ist erledigt!' : 'Uneingeschränkter Bestätigungsvermerk ✓', s: 15 },
-        { t: 'Level-Bonus +' + clearInfo.levelBonus + '   Leben +' + clearInfo.lifeBonus + '   Kapazität +' + clearInfo.capBonus, s: 12, c: INDIGO_LL },
-        { t: 'Punkte: ' + score, s: 18, c: '#fef08a' },
-      ], 'Tippen für Level ' + (lv.n + 1) + (isBossLevel(lv.n + 1) ? ' (Boss!)' : ''));
-    } else if (state === 'over') {
-      panel([
-        { t: 'Testat verweigert!', s: 30, c: '#fca5a5' },
-        { t: 'Die Feststellungen haben gewonnen … diesmal.', s: 13 },
-        { t: 'Punkte: ' + score + '   ·   Rekord: ' + best, s: 18, c: '#fef08a' },
-        { t: 'Erreichtes Level: ' + lv.n + ' (' + THEMES[lv.theme].name + ')', s: 13, c: INDIGO_LL },
-      ], 'Tippen: Neustart ab Level ' + startLevel);
-    }
+    if (state === 'pause' || state === 'clear' || state === 'over') drawCard();
     if (fsHint) drawFsHint();
   }
 
