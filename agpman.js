@@ -106,7 +106,7 @@ function mount(container) {
     const r = 32 * uiK;
     const by = viewH - 18 - r;
     btns.left  = { x: 22 + r,           y: by, r };
-    btns.right = { x: 22 + r * 3.4,     y: by, r };
+    btns.right = { x: 22 + r * 3.15,    y: by, r };
     btns.jump  = { x: viewW - 22 - r * 1.1, y: by, r: r * 1.1 };
     btns.shoot = { x: viewW - 22 - r * 3.6, y: by + 4 * uiK, r: r * 0.85 };
   }
@@ -3291,35 +3291,56 @@ function mount(container) {
     }
   }
 
+  // Touch-Steuerung im Glas-Stil: Links/Rechts in einer gemeinsamen Kapsel, Springen indigo, Werfen grün;
+  // gedrückt wird der Knopf kleiner, heller und leuchtet
   function drawControls() {
     const inp = inputState();
-    const btn = (b, on) => {
-      ctx.fillStyle = on ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.16)';
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 2.5;
+    const L = btns.left, R = btns.right;
+    // Kapsel hinter Links/Rechts
+    const pad = 5;
+    ctx.fillStyle = 'rgba(15,12,46,0.3)';
+    rr(L.x - L.r - pad, L.y - L.r - pad, R.x - L.x + 2 * (L.r + pad), 2 * (L.r + pad), L.r + pad); ctx.fill();
+    ctx.strokeStyle = 'rgba(224,231,255,0.15)'; ctx.lineWidth = 1; ctx.stroke();
+
+    const btn = (b, on, tint, icon) => {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      if (on) ctx.scale(0.92, 0.92);
+      const r = b.r;
+      ctx.fillStyle = on ? `rgba(${tint},0.6)` : 'rgba(15,12,46,0.45)';
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      const inner = ctx.createRadialGradient(0, r * 0.3, 0, 0, r * 0.3, r);
+      inner.addColorStop(0, `rgba(${tint},${on ? 0.35 : 0.22})`); inner.addColorStop(1, `rgba(${tint},0)`);
+      ctx.fillStyle = inner; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      const gl = ctx.createLinearGradient(0, -r, 0, 0);
+      gl.addColorStop(0, 'rgba(255,255,255,0.2)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(0, -r * 0.42, r * 0.78, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      if (on) { ctx.shadowColor = `rgba(${tint},0.9)`; ctx.shadowBlur = 18; }
+      ctx.strokeStyle = on ? 'rgba(255,255,255,0.85)' : 'rgba(224,231,255,0.4)';
+      ctx.lineWidth = on ? 2 : 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, r - 1, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = on ? 1 : 0.92;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(3, r * 0.13); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      icon(r);
+      ctx.restore();
+    };
+    const chevron = (dx, dy) => r => {
+      const s = r * 0.26;
+      ctx.beginPath();
+      ctx.moveTo(-dx * s * 0.6 + dy * s, -dy * s * 0.6 + dx * s);
+      ctx.lineTo(dx * s * 0.9, dy * s * 0.9);
+      ctx.lineTo(-dx * s * 0.6 - dy * s, -dy * s * 0.6 - dx * s);
       ctx.stroke();
     };
-    const tri = (b, dir) => {
-      const s = b.r * 0.42;
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath();
-      ctx.moveTo(b.x + dir * s, b.y);
-      ctx.lineTo(b.x - dir * s * 0.7, b.y - s);
-      ctx.lineTo(b.x - dir * s * 0.7, b.y + s);
-      ctx.closePath(); ctx.fill();
-    };
-    btn(btns.left, inp.left); tri(btns.left, -1);
-    btn(btns.right, inp.right); tri(btns.right, 1);
-    btn(btns.jump, inp.jump);
-    const j = btns.jump, s = j.r * 0.4;
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.moveTo(j.x, j.y - s * 1.1); ctx.lineTo(j.x + s, j.y + s * 0.2); ctx.lineTo(j.x - s, j.y + s * 0.2);
-    ctx.closePath(); ctx.fill();
-    ctx.fillRect(j.x - s * 0.35, j.y + s * 0.1, s * 0.7, s * 0.8);
-    btn(btns.shoot, inp.shoot);
-    drawCheck(btns.shoot.x, btns.shoot.y, btns.shoot.r * 0.85, GREEN, '#ffffff');
+    btn(L, inp.left, '129,140,248', chevron(-1, 0));
+    btn(R, inp.right, '129,140,248', chevron(1, 0));
+    btn(btns.jump, inp.jump, '99,102,241', r => {
+      chevron(0, -1)(r * 1.05);
+      ctx.globalAlpha *= 0.5; ctx.translate(0, r * 0.3); chevron(0, -1)(r * 0.8);
+    });
+    btn(btns.shoot, inp.shoot, '34,197,94', r => drawCheck(0, 2, r * 0.8, '#ffffff', null));
+
   }
 
   // Text, der notfalls kleiner wird, damit er in maxW passt
