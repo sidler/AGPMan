@@ -1603,15 +1603,45 @@ function mount(container) {
     const bob = Math.sin(it.t * 3) * 3;
     const x = it.x, y = it.y + bob;
     if (it.type === 'point') {
-      // Compliance-Punkt
-      const sq = Math.abs(Math.cos(it.t * 2.5));
+      // Compliance-Punkt: echte Münze mit Rand, dreht sich ganz herum (vorn Haken, hinten AGP-Logo)
+      const ang = it.t * 2.6;
+      const c = Math.cos(ang), R = 9, T = 3.4;
+      const w = Math.max(0.01, R * Math.abs(c));   // sichtbare Breite der Münzfläche
+      const e = T * Math.sin(ang);                  // Versatz zwischen Vorder- und Rückseite = Rand
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(0.35 + sq * 0.65, 1);
-      ctx.fillStyle = GOLD;
-      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2; ctx.stroke();
-      if (sq > 0.4) drawCheck(0, 0, 9, '#a16207', null);
+      // Rand: beide Flächen-Ellipsen plus das Band dazwischen
+      const edge = ctx.createLinearGradient(0, -R, 0, R);
+      edge.addColorStop(0, '#d97706'); edge.addColorStop(0.5, '#fbbf24'); edge.addColorStop(1, '#92400e');
+      ctx.fillStyle = edge;
+      ctx.beginPath();
+      ctx.ellipse(-e / 2, 0, w, R, 0, 0, Math.PI * 2);
+      ctx.ellipse(e / 2, 0, w, R, 0, 0, Math.PI * 2);
+      ctx.rect(-Math.abs(e) / 2, -R, Math.abs(e), 2 * R);
+      ctx.fill();
+      // Fläche, die gerade zum Betrachter zeigt; heller, je frontaler sie steht.
+      // Vorderseite liegt bei +e/2, Rückseite bei -e/2: so dreht die Münze durch statt hin und her zu kippen
+      const fx = c >= 0 ? e / 2 : -e / 2;
+      const face = ctx.createLinearGradient(fx - w, -R, fx + w, R);
+      face.addColorStop(0, '#fef3c7'); face.addColorStop(0.45, GOLD); face.addColorStop(1, '#ca8a04');
+      ctx.fillStyle = face;
+      ctx.beginPath(); ctx.ellipse(fx, 0, w, R, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.25 * (1 - Math.abs(c));  // schräg stehend etwas abdunkeln
+      ctx.fillStyle = '#78350f'; ctx.fill();
+      ctx.globalAlpha = 1;
+      if (Math.abs(c) > 0.25) {
+        ctx.save();
+        ctx.translate(fx, 0);
+        ctx.scale(Math.abs(c), 1);                  // Motiv nie gespiegelt
+        ctx.strokeStyle = 'rgba(161,98,7,0.8)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(0, 0, R - 2.2, 0, Math.PI * 2); ctx.stroke();   // geprägter Innenring
+        if (c > 0) drawCheck(0, 0.5, 8, '#a16207', null);
+        else drawLogo(-0.3, 0.4, 9, '#a16207', 1.6);
+        ctx.restore();
+        // Glanzlicht oben links auf der Fläche
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.55 * Math.abs(c)) + ')';
+        ctx.beginPath(); ctx.ellipse(fx - w * 0.38, -R * 0.45, w * 0.22, R * 0.16, -0.6, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     } else if (it.type === 'coffee') {
       ctx.save();
