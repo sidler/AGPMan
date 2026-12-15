@@ -3130,7 +3130,11 @@ function mount(container) {
     ctx.beginPath(); ctx.arc(0, 0, r - 0.5, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = ctx.fillStyle = '#ffffff';
     ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    if (kind === 'pause') {
+    if (kind === 'pause' && state === 'pause') {
+      // pausiert: Play-Dreieck zum Weiterspielen
+      ctx.beginPath(); ctx.moveTo(-3.5, -7); ctx.lineTo(7, 0); ctx.lineTo(-3.5, 7); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle; ctx.stroke(); ctx.fill();
+    } else if (kind === 'pause') {
       rr(-5, -6.5, 3.6, 13, 1.5); ctx.fill();
       rr(1.4, -6.5, 3.6, 13, 1.5); ctx.fill();
     } else if (kind === 'sound') {
@@ -3328,6 +3332,49 @@ function mount(container) {
     if (footer && blink && performance.now() - stateTime > 450) text(footer, viewW / 2, y + 14, 15, INDIGO_L);
   }
 
+  // Pause: abgedunkelte Szene mit Vignette, Glaskarte mit dampfender Tasse, Spielstand und sanft pulsierendem Hinweis
+  function drawPause() {
+    const vg = ctx.createRadialGradient(viewW / 2, viewH / 2, 0, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
+    vg.addColorStop(0, 'rgba(11,10,38,0.55)'); vg.addColorStop(1, 'rgba(11,10,38,0.88)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW, viewH);
+
+    const w = Math.min(300, viewW - 32), h = 214;
+    const x = viewW / 2 - w / 2, y = Math.max(54, viewH / 2 - h / 2);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = 'rgba(15,12,46,0.6)'; rr(x, y, w, h, 18); ctx.fill();
+    ctx.restore();
+    glassPanel(x, y, w, h, 18);
+
+    // Tasse mit warmem Lichthof
+    const mx = viewW / 2, my = y + 52;
+    const halo = ctx.createRadialGradient(mx, my, 0, mx, my, 46);
+    halo.addColorStop(0, 'rgba(251,191,36,0.22)'); halo.addColorStop(1, 'rgba(251,191,36,0)');
+    ctx.fillStyle = halo; ctx.fillRect(mx - 46, my - 46, 92, 92);
+    ctx.save();
+    ctx.translate(mx, my); ctx.scale(1.9, 1.9);
+    drawItem({ type: 'coffee', x: 0, y: 0, t: time });
+    ctx.restore();
+
+    ctx.save();
+    ctx.letterSpacing = '6px';
+    ctx.shadowColor = 'rgba(129,140,248,0.8)'; ctx.shadowBlur = 18;
+    text('PAUSE', mx + 3, y + 112, 30, '#ffffff', 'center', null);
+    ctx.restore();
+    ctx.letterSpacing = '0px';
+    text('Kurze Kaffeepause', mx, y + 138, 13, INDIGO_L, 'center', null);
+
+    // Spielstand
+    ctx.fillStyle = 'rgba(224,231,255,0.15)'; ctx.fillRect(x + 24, y + 156, w - 48, 1);
+    text('Level ' + lv.n + ' · ' + THEMES[lv.theme].name + '   ·   ' + score + ' Punkte', mx, y + 172, 12, INDIGO_LL, 'center', null);
+
+    // Hinweis pulsiert sanft wie auf dem Titel
+    ctx.globalAlpha = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(time * 3.5));
+    text(showTouch ? 'Tippen zum Weiterspielen' : 'Leertaste oder P zum Weiterspielen', mx, y + 196, 13, '#ffffff', 'center', null);
+    ctx.globalAlpha = 1;
+    hudButtons().forEach(drawIconButton);   // Knöpfe bleiben über dem Schleier bedienbar
+  }
+
   // Titel-Schriftzug: AGP-Logo aus Glaskacheln + zweifarbiger Chrom-Schriftzug, kursiv wie das Logo
   function drawWordmark(cx, cy, fs) {
     const font = `900 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
@@ -3512,7 +3559,7 @@ function mount(container) {
     drawHUD();
     if (showTouch && state === 'play') drawControls();
     if (state === 'pause') {
-      panel([{ t: 'Pause', s: 34 }, { t: 'Kurze Kaffeepause ☕', s: 13 }], 'Tippen zum Weiterspielen');
+      drawPause();
     } else if (state === 'clear') {
       panel([
         { t: 'Level ' + lv.n + ' bestanden!', s: 30, c: INDIGO_L },
