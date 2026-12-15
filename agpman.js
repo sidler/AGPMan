@@ -1705,27 +1705,65 @@ function mount(container) {
       ctx.beginPath(); ctx.ellipse(-4.6, 1.5, 0.9, 4.6, 0.06, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (it.type === 'backup') {
-      // Diskette
-      const s = 1 + Math.sin(it.t * 5) * 0.06;
+      // Diskette als flache Scheibe mit Dicke: dreht sich leicht hin und her, Kante wird sichtbar
+      const yaw = Math.sin(it.t * 1.7) * 0.5;
+      const c = Math.cos(yaw), T = 3;
+      const e = T * Math.sin(yaw);                 // Versatz der Rückseite -> sichtbare Kante
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(s, s);
-      ctx.fillStyle = INDIGO;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-10, -10); ctx.lineTo(7, -10); ctx.lineTo(10, -7); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(-5, -10, 10, 6);
-      ctx.fillStyle = INDIGO;
-      ctx.fillRect(1, -9, 2.5, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-7, 1, 14, 8);
+      // weicher, pulsierender Schein statt Größen-Pulsieren
+      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 18);
+      glow.addColorStop(0, 'rgba(165,180,252,' + (0.28 + Math.sin(it.t * 5) * 0.1) + ')');
+      glow.addColorStop(1, 'rgba(165,180,252,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.scale(c, 1);
+      const shape = new Path2D();
+      shape.moveTo(-8.5, -10); shape.lineTo(7, -10); shape.lineTo(10, -7); shape.lineTo(10, 8.5);
+      shape.quadraticCurveTo(10, 10, 8.5, 10); shape.lineTo(-8.5, 10);
+      shape.quadraticCurveTo(-10, 10, -10, 8.5); shape.lineTo(-10, -8.5);
+      shape.quadraticCurveTo(-10, -10, -8.5, -10); shape.closePath();
+      // Kante: Körper mehrfach nach hinten versetzt gestapelt
+      ctx.fillStyle = '#312e81';
+      for (let i = 4; i >= 1; i--) {
+        ctx.save(); ctx.translate(-e * i / 4 / c, 0); ctx.fill(shape); ctx.restore();
+      }
+      // Vorderseite mit Verlauf und heller Fase oben links
+      const bg = ctx.createLinearGradient(0, -10, 0, 10);
+      bg.addColorStop(0, '#6366f1'); bg.addColorStop(0.5, INDIGO); bg.addColorStop(1, '#3730a3');
+      ctx.fillStyle = bg; ctx.fill(shape);
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(-9.3, 8.5); ctx.lineTo(-9.3, -8.6); ctx.quadraticCurveTo(-9.3, -9.3, -8.5, -9.3); ctx.lineTo(6.7, -9.3); ctx.stroke();
+      // Metallschieber, leicht erhaben (Schatten darunter)
+      ctx.fillStyle = 'rgba(15,13,46,0.45)';
+      ctx.fillRect(-5.5, -10, 11, 7.6);
+      const sh = ctx.createLinearGradient(-5.5, 0, 5.5, 0);
+      sh.addColorStop(0, '#f1f5f9'); sh.addColorStop(0.5, '#cbd5e1'); sh.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = sh;
+      ctx.fillRect(-5.5, -10, 11, 6.8);
+      ctx.fillStyle = '#312e81';
+      ctx.fillRect(1, -9, 2.6, 4.6);                // Fenster im Schieber
+      // Schreibschutz-Kerbe
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-9, 6.5, 1.8, 2);
+      // Etikett: Papier mit Linien und "+1"
+      const lb = ctx.createLinearGradient(0, 0.5, 0, 8.8);
+      lb.addColorStop(0, '#ffffff'); lb.addColorStop(1, '#e2e8f0');
+      ctx.fillStyle = lb;
+      rr(-7, 0.5, 14, 8.3, 1); ctx.fill();
+      ctx.fillStyle = '#a5b4fc';
+      ctx.fillRect(-6, 2.3, 12, 0.5);
       ctx.fillStyle = '#ef4444';
       ctx.font = '900 7px system-ui, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('+1', 0, 5.5);
+      ctx.fillText('+1', 0, 5.9);
+      // Glanz, wandert mit der Drehung
+      ctx.save();
+      ctx.clip(shape);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      const gx = yaw * 18;
+      ctx.beginPath(); ctx.moveTo(gx - 6, -12); ctx.lineTo(gx - 1, -12); ctx.lineTo(gx - 9, 12); ctx.lineTo(gx - 14, 12); ctx.closePath(); ctx.fill();
+      ctx.restore();
       ctx.restore();
     }
   }
