@@ -35,6 +35,7 @@ function mount(container) {
   const VIOLET = '#7c3aed';
   const GOLD = '#facc15';
   const GREEN = '#22c55e';
+  const OUTLINE = 'rgba(30,27,75,0.45)';   // weicher Umriss der Spielfigur
 
   // AGP-Logo: Pfade 1:1 aus artemeon-logo.svg (Koordinaten im Original-Raum)
   const LOGO = [
@@ -676,6 +677,17 @@ function mount(container) {
                        r: 2 + Math.random() * 3, color, type });
     }
   }
+  // Staubwölkchen beim Absprung/Landen: gleiten seitlich am Boden weg, wachsen und verblassen
+  function dust(x, y, n, speed) {
+    for (let i = 0; i < n; i++) {
+      if (particles.length > 350) particles.shift();
+      const dir = i % 2 ? 1 : -1;
+      const life = 0.35 + Math.random() * 0.25;
+      particles.push({ x: x + dir * (2 + Math.random() * 6), y: y - 1, vx: dir * speed * (0.5 + Math.random() * 0.7),
+                       vy: -10 - Math.random() * 18, life, max: life, r: 2.2 + Math.random() * 1.6,
+                       color: INDIGO_LL, type: 'dust' });
+    }
+  }
   function popup(x, y, str, color = '#fff') {
     popups.push({ x, y, str, color, life: 0.9 });
   }
@@ -771,7 +783,7 @@ function mount(container) {
       P.onGround = false;
       P.sx = 0.75; P.sy = 1.3;
       sfx.jump();
-      burst(P.x + P.w / 2, P.y + P.h, 5, INDIGO_L, 60);
+      dust(P.x + P.w / 2, P.y + P.h, 4, 55);
     }
     if (!inp.jump && P.vy < -230) P.vy = -230;   // kurzer Tipp = kleiner Sprung
 
@@ -787,7 +799,7 @@ function mount(container) {
       P.combo = 0;
       if (vyBefore > 300) {
         P.sx = 1.3; P.sy = 0.72;
-        burst(P.x + P.w / 2, P.y + P.h, 4, INDIGO_LL, 50);
+        dust(P.x + P.w / 2, P.y + P.h, 6, 80);
       }
     }
     // Wiedereinstieg am Anfang des Bodenstücks, nicht direkt an der Kante
@@ -1684,12 +1696,14 @@ function mount(container) {
     function limb(x, y, a1, len1, a2, len2, w1, w2, color, trim = 0) {
       const kx = x + Math.sin(a1) * len1, ky = y + Math.cos(a1) * len1;
       const ex = kx + Math.sin(a2) * len2, ey = ky + Math.cos(a2) * len2;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w1;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.stroke();
-      ctx.lineWidth = w2;
-      ctx.beginPath(); ctx.moveTo(kx, ky);
-      ctx.lineTo(ex - Math.sin(a2) * trim, ey - Math.cos(a2) * trim); ctx.stroke();
+      const tx = ex - Math.sin(a2) * trim, ty = ey - Math.cos(a2) * trim;
+      for (const [c, d] of [[OUTLINE, 1.1], [color, 0]]) {   // erst dunkler Umriss, dann Farbe
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w1 + d;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.stroke();
+        ctx.lineWidth = w2 + d;
+        ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(tx, ty); ctx.stroke();
+      }
       return { x: ex, y: ey };
     }
     function boot(f, tilt) {
@@ -1705,6 +1719,7 @@ function mount(container) {
       ctx.lineTo(-3.5, 0.8);
       ctx.quadraticCurveTo(-4.1, -2.2, -3.1, -5.2);
       ctx.fill();
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 0.8; ctx.stroke();
       ctx.fillStyle = INDIGO_L;
       ctx.fillRect(-3.5, -0.1, 10.1, 0.9);   // Sohle
       ctx.fillRect(-3.3, -5.2, 5.6, 1.1);    // Stulpe
@@ -1722,42 +1737,49 @@ function mount(container) {
     };
     for (const i of [1, 0]) {                         // abgewandtes Bein zuerst
       const [t1, t2] = legPose(i);
-      const f = limb(i ? 3.2 : -2.8, -13.5, t1, 6.4, t2, 6.6, 5.2, 4.4, i ? INDIGO_D : '#3730a3', 3);
+      const f = limb(i ? 3.2 : -2.8, -13.5, t1, 6.4, t2, 6.6, 5.2, 4.4, i ? '#3730a3' : '#4338ca', 3);
       boot(f, airborne ? 0.25 : moving ? t2 * 0.35 : 0);   // in der Luft zeigen die Zehen leicht nach unten
     }
 
     // Arme: Oberarm + Unterarm, schwingen gegenläufig zu den Beinen
     const sw = moving ? Math.sin(run) * 0.75 : 0;
-    const glove = (h, r) => { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, Math.PI * 2); ctx.fill(); };
+    const glove = (h, r) => {
+      const hand = new Path2D();
+      hand.arc(h.x, h.y, r, 0, Math.PI * 2);
+      hand.moveTo(h.x + r * 1.05 + r * 0.45, h.y - r * 0.55);
+      hand.arc(h.x + r * 1.05, h.y - r * 0.55, r * 0.45, 0, Math.PI * 2);   // Daumen
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1; ctx.stroke(hand);
+      ctx.fillStyle = '#ffffff'; ctx.fill(hand, 'nonzero');
+    };
     // hinterer Arm: Dreiviertelansicht, die Schulter auf der Blickseite ist abgewandt
     // (zeigt beim Werfen nach vorn, die Hand ragt dann vor dem Körper heraus)
     glove(shootT > 0
-      ? limb(6, -32, 1.45, 6, 1.6, 6, 4.4, 3.8, INDIGO_D)
-      : limb(6, -32, (airborne ? 0.9 : 0.2) + sw, 6, (airborne ? 1.6 : 0.55) + sw, 5.6, 4.4, 3.8, INDIGO_D), shootT > 0 ? 2.9 : 2.6);
+      ? limb(6, -32, 1.45, 6, 1.6, 6, 4.4, 3.8, '#3730a3')
+      : limb(6, -32, (airborne ? 0.9 : 0.2) + sw, 6, (airborne ? 1.6 : 0.55) + sw, 5.6, 4.4, 3.8, '#3730a3'), shootT > 0 ? 2.9 : 2.6);
 
     // Körper: breite Schultern, schmale Taille
     const g = ctx.createLinearGradient(-10, 0, 10, 0);
     g.addColorStop(0, '#6366f1');
     g.addColorStop(0.6, INDIGO);
     g.addColorStop(1, '#3730a3');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(-2.5, -37.6);                            // Hals, Schultern fallen ab
-    ctx.lineTo(3.5, -37.6);
-    ctx.quadraticCurveTo(10.6, -37.2, 10.6, -31.5);
-    ctx.quadraticCurveTo(10, -21, 7, -13);
-    ctx.lineTo(-6, -13);
-    ctx.quadraticCurveTo(-9, -21, -9.6, -31.5);
-    ctx.quadraticCurveTo(-9.6, -37.2, -2.5, -37.6);
-    ctx.closePath();
-    ctx.fill();
+    const torso = new Path2D();
+    torso.moveTo(-2.5, -37.6);                          // Hals, Schultern fallen ab
+    torso.lineTo(3.5, -37.6);
+    torso.quadraticCurveTo(10.6, -37.2, 10.6, -31.5);
+    torso.quadraticCurveTo(10, -21, 7, -13);
+    torso.lineTo(-6, -13);
+    torso.quadraticCurveTo(-9, -21, -9.6, -31.5);
+    torso.quadraticCurveTo(-9.6, -37.2, -2.5, -37.6);
+    torso.closePath();
     // Hose (klassisch über dem Anzug)
-    ctx.fillStyle = '#5b21b6';
-    ctx.beginPath();
-    ctx.moveTo(-6.4, -14.5); ctx.lineTo(7.4, -14.5); ctx.lineTo(7.8, -10.6);
-    ctx.quadraticCurveTo(0.5, -8.4, -6.8, -10.6);
-    ctx.closePath();
-    ctx.fill();
+    const briefs = new Path2D();
+    briefs.moveTo(-6.4, -14.5); briefs.lineTo(7.4, -14.5); briefs.lineTo(7.8, -10.6);
+    briefs.quadraticCurveTo(0.5, -8.4, -6.8, -10.6);
+    briefs.closePath();
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.1;
+    ctx.stroke(torso); ctx.stroke(briefs);           // Umriss außen, Füllung deckt die Innenhälfte
+    ctx.fillStyle = g; ctx.fill(torso);
+    ctx.fillStyle = '#5b21b6'; ctx.fill(briefs);
     // Gürtel
     ctx.fillStyle = INDIGO_LL;
     ctx.fillRect(-6.8, -16.4, 14.6, 3);
@@ -1765,15 +1787,25 @@ function mount(container) {
     rr(-2.1, -17.2, 5.2, 4.6, 1.2); ctx.fill();
     // Brust-Emblem mit AGP-Logo
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0.6, -27.5, 6.4, 0, Math.PI * 2); ctx.fill();
-    drawLogo(0.6, -27.5, 9.2, INDIGO, 1.5);
+    // Kreis Richtung Blickseite verschoben, damit er auf der Brust sitzt (Dreiviertelansicht)
+    const ex = 2.6, ey = -27.8, ls = 7.3, lk = ls / LOGO_W;
+    ctx.beginPath(); ctx.arc(ex, ey, 5.5, 0, Math.PI * 2); ctx.fill();
+    // Logo optisch mittig: etwas nach links/unten, damit das obere rechte Quadrat nicht an den
+    // Kreisrand stößt, aber nicht so tief wie der exakte Umkreis-Mittelpunkt (wirkt zu tief)
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.scale(face, 1);                                // Logo nie spiegeln, auch wenn er nach links schaut
+    drawLogo(-1.07 * lk, 1.2 * lk, ls, INDIGO, 1.4);
+    ctx.restore();
 
     // vorderer Arm (die zugewandte Schulter)
-    glove(limb(-6.4, -32, (airborne ? -0.7 : -0.15) - sw, 6, (airborne ? -0.2 : 0.35) - sw, 5.6, 4.4, 3.8, '#3730a3'), 2.6);
+    glove(limb(-6.4, -32, (airborne ? -0.7 : -0.15) - sw, 6, (airborne ? -0.2 : 0.35) - sw, 5.6, 4.4, 3.8, '#4338ca'), 2.6);
 
     // Kopf
     ctx.fillStyle = '#f2c6a0';
-    ctx.beginPath(); ctx.arc(0.5, -44, 8.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.5, -44, 8.5, 0, Math.PI * 2);
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fill();
     // Haare
     ctx.fillStyle = INDIGO_DD;
     ctx.beginPath();
@@ -2179,6 +2211,21 @@ function mount(container) {
     text('TESTAT', x + 44, top + 103.5, 13, INDIGO, 'center', null);
   }
 
+  // Oberkante der nächsten Fläche unter (x, y), null über einer Grube
+  function groundBelow(x, y) {
+    let best = null;
+    for (const s of lv.solids) {
+      if (x >= s.x && x <= s.x + s.w && s.y >= y - 1 && (best === null || s.y < best)) best = s.y;
+    }
+    return best;
+  }
+  // weicher Schatten, wird mit der Höhe über dem Boden kleiner und blasser
+  function drawShadow(x, gy, h, k) {
+    const f = clamp(1 - h / 140, 0.3, 1);
+    ctx.fillStyle = 'rgba(15,13,46,' + (0.35 * f) + ')';
+    ctx.beginPath(); ctx.ellipse(x, gy, 13 * k * f, 3 * k * f, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
   function drawWorld() {
     const x0 = camX - 80, x1 = camX + viewW + 80;
     const bottom = viewH - worldOY;
@@ -2208,6 +2255,8 @@ function mount(container) {
     }
     for (const q of eshots) drawEshot(q);
 
+    const gy = groundBelow(P.x + P.w / 2, P.y + P.h);
+    if (gy !== null) drawShadow(P.x + P.w / 2, gy, gy - (P.y + P.h), 1);
     if (!(P.inv > 0 && Math.floor(time * 16) % 2 === 0)) {
       drawHero(P.x + P.w / 2, P.y + P.h, P.face, P.sx, P.sy, P.run,
                P.onGround && Math.abs(P.vx) > 20, P.blink < 0, 1, P.shootT, !P.onGround);
@@ -2218,6 +2267,10 @@ function mount(container) {
       ctx.globalAlpha = a;
       if (p.type === 'spark') {
         drawSparkle(p.x, p.y, p.r * 1.6, p.color);
+      } else if (p.type === 'dust') {
+        ctx.globalAlpha = a * 0.55;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + (1 - a) * 1.4), 0, Math.PI * 2); ctx.fill();
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.8, 0, Math.PI * 2); ctx.fill();
@@ -2393,6 +2446,8 @@ function mount(container) {
     const jump = u < AIR ? 4 * p * (1 - p) : 0;                       // Parabel statt Sinus
     const squash = u < AIR ? 0 : Math.sin((u - AIR) / (1 - AIR) * Math.PI) * 0.14;
     const tx = viewW / 2 + dir * (p * 160 - 80);
+    const onBlock = Math.abs(tx - viewW / 2) < 28;
+    drawShadow(tx, onBlock ? cy - 46 : cy, jump * 80 - (onBlock ? 46 : 0), 1.6);
     drawHero(tx, cy - jump * 80, dir, 1 - jump * 0.08 + squash, 1 + jump * 0.08 - squash,
              time * 12, u < AIR, false, 1.6, 0, jump > 0.05);
 
