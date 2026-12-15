@@ -253,11 +253,25 @@ function mount(container) {
     { bpm: 100, key: 50, arp16: false, chords: [[0, 1], [5, 1], [7, 0], [0, 1]] },   // Archiv: d-Moll, schleichend
     { bpm: 134, key: 40, arp16: true,  chords: [[0, 1], [0, 1], [8, 0], [10, 0]] },  // Quellcode: e-Moll
     { bpm: 148, key: 45, arp16: true,  chords: [[0, 1], [1, 0], [0, 1], [10, 0]] },  // Boss
+    { bpm: 56,  key: 50, calm: true,   chords: [[0, 0], [7, 0], [9, 1], [5, 0]] },   // Titel: D-Dur, lange Flächen, ohne Schlagzeug
   ];
   let musicOut = null, noiseBuf = null, song = -1, mStep = 0, mNext = 0;
   function note(n, dur, type, vol, t) {
     const f = 440 * 2 ** ((n - 69) / 12);
     tone(f, f, dur, type, vol, t - ac.currentTime, musicOut);
+  }
+  // Weicher Ton mit langsamem Ein- und Ausblenden (für die Titelmusik), leicht verstimmt doppelt für Schwebung
+  function pad(n, dur, vol, t) {
+    const f = 440 * 2 ** ((n - 69) / 12), g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.35);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    g.connect(musicOut);
+    for (const d of [-4, 4]) {
+      const o = ac.createOscillator();
+      o.type = 'sine'; o.frequency.value = f; o.detune.value = d;
+      o.connect(g); o.start(t); o.stop(t + dur + 0.05);
+    }
   }
   function hat(t, vol) {
     if (!noiseBuf) {
@@ -271,8 +285,12 @@ function mount(container) {
     src.connect(f); f.connect(g); g.connect(musicOut); src.start(t);
   }
   function music() {
-    const want = ac && !muted && state === 'play' && lv ? (lv.boss ? 4 : lv.theme) : -1;
-    if (want !== song) { song = want; mStep = 0; if (ac) mNext = ac.currentTime + 0.05; }
+    const want = !ac || muted ? -1 : state === 'title' ? 5 : state === 'play' && lv ? (lv.boss ? 4 : lv.theme) : -1;
+    if (want !== song) {   // Stückwechsel: noch klingende Noten des alten Stücks (z. B. lange Titelflächen) sofort abschneiden
+      song = want; mStep = 0;
+      if (musicOut) { musicOut.disconnect(); musicOut = null; }
+      if (ac) mNext = ac.currentTime + 0.05;
+    }
     if (song < 0) return;
     if (!musicOut) { musicOut = ac.createGain(); musicOut.gain.value = 2; musicOut.connect(ac.destination); }
     const S = SONGS[song], sp = 60 / S.bpm / 4;
@@ -281,6 +299,15 @@ function mount(container) {
       const bar = Math.floor(mStep / 16), st = mStep % 16;
       const [r, minor] = S.chords[bar % 4];
       const root = S.key + r, tones = [0, minor ? 3 : 4, 7];
+      if (S.calm) {   // Titel: ein langer Flächenakkord pro Takt, darüber ab und zu ein gehaltener Ton
+        if (st === 0) {
+          pad(root - 12, sp * 20, 0.045, mNext);
+          for (const iv of [0, tones[1], 7, 14]) pad(root + iv, sp * 20, 0.011, mNext);
+        }
+        const seed = 500 + (bar % 4) * 2 + st / 8;
+        if (st % 8 === 0 && hash(seed) > 0.35) pad(root + 12 + [tones[1], 7, 14, 12][Math.floor(hash(seed + 50) * 4)], sp * 16, 0.02, mNext + sp * 2);
+        mStep++; mNext += sp; continue;
+      }
       if (st % 4 === 0) tone(150, 45, 0.12, 'sine', 0.12, mNext - ac.currentTime, musicOut);   // Kick
       if (st % 4 === 2) hat(mNext, 0.035);
       if (st % 2 === 0) note(root - 12 + (st % 4 === 2 ? 12 : 0), sp * 1.8, 'triangle', 0.1, mNext);   // Bass
@@ -472,7 +499,7 @@ function mount(container) {
   // Checkpoint = höchstes erreichtes Level (localStorage); Level-Auswahl auf dem Titelbild.
   let maxLevel = parseInt(store('agpman_level') || '1', 10) || 1;
   let startLevel = maxLevel;
-  const pickLevel = d => { startLevel = clamp(startLevel + d, 1, maxLevel); };
+  const pickLevel = d => { if (!outroT) startLevel = clamp(startLevel + d, 1, maxLevel); };
   const LEVEL_PICK_DY = 20;   // Levelwahl-Zeile unter der Bodenkante (Titelbild)
   const levelArrow = p => maxLevel > 1 && Math.abs(p.y - (worldOY + GROUND_Y + LEVEL_PICK_DY)) < 14 && Math.abs(p.x - viewW / 2) > 40 && Math.abs(p.x - viewW / 2) < 140
     ? (p.x < viewW / 2 ? -1 : 1) : 0;
@@ -481,6 +508,7 @@ function mount(container) {
     score = 0;
     newRecord = false;
     loadLevel(startLevel, 3);
+    introT = performance.now();
   }
 
   function loadLevel(n, lives) {
@@ -632,8 +660,9 @@ function mount(container) {
   }
 
   function screenTap() {
-    if (performance.now() - stateTime < 450) return;
-    if (state === 'title' || state === 'over') startGame();
+    if (performance.now() - stateTime < 450 || outroT) return;
+    if (state === 'title') outroT = performance.now();   // erst Kreisblende zu, dann startGame() in render()
+    else if (state === 'over') startGame();
     else if (state === 'clear') loadLevel(lv.n + 1, P.lives);
     else if (state === 'pause') { pointers.clear(); setState('play'); }
   }
@@ -3658,6 +3687,7 @@ function mount(container) {
     const tx = viewW / 2 + dir * (p * 160 - 80);
     const onBlock = Math.abs(tx - viewW / 2) < 28;
     drawShadow(tx, onBlock ? cy - 46 : cy, jump * 80 - (onBlock ? 46 : 0), 1.6);
+    titleHero.x = tx; titleHero.y = cy - jump * 80 - 35;
     drawHero(tx, cy - jump * 80, dir, 1 - jump * 0.08 + squash, 1 + jump * 0.08 - squash,
              time * 12, u < AIR, false, 1.6, 0, jump > 0.05);
 
@@ -3753,9 +3783,33 @@ function mount(container) {
     if (performance.now() - stateTime > 300) text('Tippen zum Schließen', viewW / 2, cy + 96, 15, INDIGO_L);
   }
 
+  // Übergang vom Titel ins Level: ein Kreis schließt sich um den Titel-AGPMan, dann öffnet er sich um AGPMan im Level
+  let introT = -1e9, outroT = 0;
+  const titleHero = { x: 0, y: 0 };
+  const OUTRO = 700, INTRO = 1000;
+  function iris(cx, cy, e) {   // schwarz mit weicher, unscharfer Kreiskante
+    const F = 28, r = e * (Math.hypot(Math.max(cx, viewW - cx), Math.max(cy, viewH - cy)) + F);
+    if (r < 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, viewW, viewH); return; }
+    const g = ctx.createRadialGradient(cx, cy, Math.max(0, r - F), cx, cy, r);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, '#000');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+  const ease = k => k * k * (3 - 2 * k);
+  function drawIntro() {
+    const k = (performance.now() - introT) / INTRO;
+    if (k < 1) iris(P.x + P.w / 2 - camX, worldOY + P.y + P.h / 2, ease(k));
+  }
+  function drawOutro() {
+    const k = Math.min(1, (performance.now() - outroT) / OUTRO);
+    iris(titleHero.x, titleHero.y, ease(1 - k));
+  }
+
   function render() {
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-    if (state === 'title') { drawTitle(); if (fsHint) drawFsHint(); return; }
+    if (outroT && performance.now() - outroT >= OUTRO) { outroT = 0; startGame(); }
+    if (state === 'title') { drawTitle(); if (outroT) drawOutro(); if (fsHint) drawFsHint(); return; }
     drawBackground(camX, lv.theme);
     ctx.save();
     const sh = shake > 0 ? shake * 14 : 0;
@@ -3764,6 +3818,7 @@ function mount(container) {
     ctx.restore();
     drawHUD();
     if (showTouch && state === 'play') drawControls();
+    drawIntro();
     if (state === 'pause' || state === 'clear' || state === 'over') drawCard();
     if (fsHint) drawFsHint();
   }
@@ -3811,6 +3866,10 @@ function mount(container) {
   }
   raf = requestAnimationFrame(frame);
   if (isPage) cv.focus({ preventScroll: true });
+  // Titelmusik so früh wie möglich: sofort versuchen (klappt, wenn die Seite schon eine Nutzer-Interaktion hatte),
+  // sonst bei der ersten Interaktion irgendwo auf der Seite – Browser erlauben Ton erst nach einer Geste.
+  audioInit();
+  for (const t of ['pointerdown', 'keydown', 'touchend']) on(document, t, audioInit, { capture: true, passive: true });
 
   function destroy() {
     cancelAnimationFrame(raf);
