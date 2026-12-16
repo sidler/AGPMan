@@ -92,8 +92,3 @@ eine feste Größe, das Spiel füllt ihn aus und passt sich an, wenn er sich än
 - Mehrere Instanzen auf einer Seite sind möglich; Rekord und Ton-Einstellung teilen sie
   sich über `localStorage`.
 
-## Veröffentlichen (GitHub Pages)
-
-*Settings → Pages → Build and deployment*: Source **Deploy from a branch**,
-Branch **main** und Ordner **/ (root)**. Danach ist das Spiel unter
-`https://sidler.github.io/AGPMan/` erreichbar.
