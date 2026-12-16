@@ -4,6 +4,9 @@
 (function () {
 'use strict';
 
+// Ostereier: ein Gruß für alle, die die Entwicklerwerkzeuge öffnen (einmal pro Seite)
+let greeted = false;
+
 function mount(container) {
   const cleanups = [];
   function on(target, type, fn, opts) {
@@ -389,6 +392,13 @@ function mount(container) {
       if (r < 0.5) {
         const gap = 56 + rnd() * (25 + 45 * diff);
         arc(x - 10, x + gap + 10, GROUND_Y - 40, 3, 55);
+        // Osterei: in Level 12 (und alle 20 Level wieder) führt die erste Grube ins Schattenarchiv;
+        // zwei Münzen in der Grube deuten es an
+        if (n % 20 === 12 && !lv.secret) {
+          lv.secret = { x0: x, x1: x + gap };
+          item('point', x + gap / 2, GROUND_Y + 28);
+          item('point', x + gap / 2, GROUND_Y + 58);
+        }
         x += gap;
       } else if (r < 0.8) {
         const g1 = 55 + rnd() * (20 + 30 * diff);
@@ -486,6 +496,12 @@ function mount(container) {
   let popups = [];
   let clearInfo = null;
   let newRecord = false;   // in diesem Durchlauf einen neuen Rekord aufgestellt
+  let lvCoins = 0, lvCoinsAll = 0, lvHit = false;   // pro Level: eingesammelte/alle Münzen, Treffer kassiert (Datensparsam / Zero Findings)
+  let goldCape = false;             // Konami-Code: goldener Umhang bis zum Game over
+  let lastInput = performance.now(); // für die Leerlauf-Ostereier
+  let eggKeys = '';                 // letzte Tasten auf dem Titelbild (Konami-Code, AUDIT)
+  let auditT = -1e9, stamped = false; // AUDIT: Der Prüfer läuft übers Titelbild und stempelt das Logo
+  let moonPing = -1e9;              // Klick auf den Mond
   let showTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
 
   function setState(s) { state = s; stateTime = performance.now(); }
@@ -493,7 +509,7 @@ function mount(container) {
   function newPlayer(lives) {
     return { x: 80, y: GROUND_Y - 44, w: 24, h: 44, vx: 0, vy: 0, face: 1, onGround: false, ground: null,
              coyote: 0, jumpBuf: 0, inv: 0, lives, maxLives: 5, cap: 100, sx: 1, sy: 1, run: 0,
-             combo: 0, shootCD: 0, shootT: 0, lastSafe: 80, prevY: 0, blink: 3 };
+             combo: 0, shootCD: 0, shootT: 0, lastSafe: 80, prevY: 0, blink: 3, still: 0 };
   }
 
   // Checkpoint = höchstes erreichtes Level (localStorage); Level-Auswahl auf dem Titelbild.
@@ -516,6 +532,7 @@ function mount(container) {
     if (n > maxLevel) { maxLevel = n; store('agpman_level', n); }
     P = newPlayer(lives);
     camX = 0;
+    lvCoins = 0; lvHit = false; lvCoinsAll = lv.items.filter(it => it.type === 'point').length;
     shots = []; eshots = []; particles = []; popups = [];
     if (lv.boss) sfx.alarm();
     setState('play');
@@ -538,6 +555,8 @@ function mount(container) {
 
   on(cv, 'keydown', e => {
     audioInit();
+    lastInput = performance.now();
+    if (state === 'title' && !e.repeat) titleKey(e.code);
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys[e.code] = true;
@@ -588,6 +607,7 @@ function mount(container) {
 
   function pressStart(id, e, isTouch) {
     audioInit();
+    lastInput = performance.now();
     if (fsHint) { fsHint = false; stateTime = performance.now(); return; }
     if (isTouch) showTouch = true;
     const p = toLogical(e);
@@ -597,6 +617,7 @@ function mount(container) {
     if (hb === 'fs') { toggleFullscreen(); return; }
     if (state === 'play') {
       if (hb === 'pause') { setState('pause'); return; }
+      if (lv.theme === 0 && dist(p, moonPos()) < 20) { moonPing = time; sfx.tick(); return; }   // Osterei
       if (!showTouch) return;
       const z = touchZone(p);
       pointers.set(id, z);
@@ -657,6 +678,16 @@ function mount(container) {
     };
     for (const z of pointers.values()) if (z) s[z] = true;
     return s;
+  }
+
+  // Ostereier auf dem Titelbild: Konami-Code (goldener Umhang), AUDIT (Der Prüfer kommt vorbei)
+  const KONAMI = 'UUDDLRLRBA';
+  const EGG_CODE = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', KeyB: 'B', KeyA: 'A' };
+  function titleKey(code) {
+    const c = EGG_CODE[code] || (code.startsWith('Key') ? code[3] : '?');   // Pfeile als U/D/L/R, Buchstaben als sie selbst
+    eggKeys = (eggKeys + c).slice(-10);
+    if (eggKeys.endsWith(KONAMI) && !goldCape) { goldCape = true; sfx.power(); }
+    if (eggKeys.endsWith('AUDIT') && performance.now() - auditT > 8000) auditT = performance.now();
   }
 
   function screenTap() {
@@ -780,6 +811,7 @@ function mount(container) {
   // ---------------------------------------------------------------------------
   function hurt(fromX) {
     if (P.inv > 0) return;
+    lvHit = true;
     P.lives--;
     P.inv = 1.6;
     P.vx = (P.x + P.w / 2 < fromX ? -1 : 1) * 260;
@@ -790,6 +822,7 @@ function mount(container) {
   }
 
   function gameOver() {
+    goldCape = false;
     if (score > best) { best = score; newRecord = true; store('agpman_best', best); }
     sfx.over();
     startLevel = lv.n; // Neustart ab dem Level, in dem es passiert ist
@@ -837,6 +870,31 @@ function mount(container) {
     sfx.throw();
   }
 
+  // Osterei: das Schattenarchiv, ein Raum voller Münzen unter einer Grube in Level 12
+  function enterRoom() {
+    lv.secret.used = true;
+    const len = Math.max(960, Math.ceil(viewW) + 40);
+    const room = { n: lv.n, theme: 2, solids: [{ type: 'ground', x: 0, y: GROUND_Y, w: len, h: 420, seed: 7 }],
+                   enemies: [], items: [], len, goalX: lv.goalX, goalOpen: false, boss: null, room: true, back: lv };
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 14; c++) room.items.push({ type: 'point', x: 170 + c * 36, y: GROUND_Y - 30 - r * 36, t: c * 0.4, taken: false });
+    }
+    lv = room;
+    P.x = 50; P.y = GROUND_Y - P.h - 120; P.vx = 0; P.vy = 0; P.lastSafe = 50;
+    camX = 0; shots = []; eshots = [];
+    introT = performance.now();
+    sfx.warp();
+  }
+  function exitRoom() {
+    const s = lv.back.secret;
+    lv = lv.back;
+    P.x = s.x1 + 24; P.y = GROUND_Y - P.h; P.vx = 0; P.vy = 0; P.lastSafe = P.x;
+    camX = clamp(P.x + P.w / 2 - viewW * 0.38, 0, Math.max(0, lv.len - viewW));
+    shots = []; eshots = [];
+    introT = performance.now();
+    sfx.warp();
+  }
+
   function update(dt) {
     time += dt;
     const inp = inputState();
@@ -873,6 +931,7 @@ function mount(container) {
     moveEntity(P, dt);
     if (P.x < 0) { P.x = 0; P.vx = 0; }
     if (P.x + P.w > lv.len) { P.x = lv.len - P.w; P.vx = 0; }
+    if (lv.room && P.x + P.w >= lv.len - 1) { exitRoom(); return; }
 
     if (P.onGround && !wasGround) {
       P.combo = 0;
@@ -893,9 +952,13 @@ function mount(container) {
     P.cap = Math.min(100, P.cap + dt * 2.5);
     P.blink -= dt;
     if (P.blink < -0.12) P.blink = 2 + Math.random() * 3;
+    P.still = !ax && !inp.jump && !inp.shoot && P.onGround && Math.abs(P.vx) < 1 ? P.still + dt : 0;
 
     // In die Tiefe gefallen
     if (P.y > VIEW_H0 + 80) {
+      const s = lv.secret, mid = P.x + P.w / 2;
+      if (s && !s.used && mid > s.x0 - 10 && mid < s.x1 + 10) { enterRoom(); return; }
+      lvHit = true;
       P.lives--;
       sfx.hurt();
       if (P.lives <= 0) { gameOver(); return; }
@@ -1070,6 +1133,7 @@ function mount(container) {
       if (Math.abs(it.x - pcx) < 22 && Math.abs(it.y - pcy) < 30) {
         it.taken = true;
         if (it.type === 'point') {
+          lvCoins++;
           addScore(10);
           sfx.point();
           burst(it.x, it.y, 6, '#fef08a', 90, 'spark');
@@ -1104,7 +1168,8 @@ function mount(container) {
       const lifeBonus = P.lives * 100;
       const levelBonus = lv.boss ? 1500 : 500;
       score += capBonus + lifeBonus + levelBonus;
-      clearInfo = { capBonus, lifeBonus, levelBonus };
+      // Datensparsam: höchstens ein Viertel der Münzen (einige liegen im Laufweg, null wäre kaum machbar)
+      clearInfo = { capBonus, lifeBonus, levelBonus, frugal: lvCoins <= lvCoinsAll / 4, flawless: !lvHit };
       if (score > best) { best = score; newRecord = true; store('agpman_best', best); }
       sfx.clear();
       for (let i = 0; i < 4; i++) burst(lv.goalX, GROUND_Y - 200 + i * 30, 12, GOLD, 220, 'spark');
@@ -1395,7 +1460,89 @@ function mount(container) {
     return ((days / 29.530588853) % 1 + 1) % 1;
   }
 
+  // Ostereier nach echtem Datum und Uhrzeit (wie Mond und Uhren)
+  function egg() {
+    const d = new Date(), m = d.getMonth(), day = d.getDate(), h = d.getHours();
+    return { fri13: d.getDay() === 5 && day === 13, xmas: m === 11, gifts: m === 11 && day >= 24, newYear: m === 0 && day === 1, nikolaus: m === 11 && day === 6, halloween: m === 9 && day >= 25, winter: m === 0,
+             night: h >= 22 || h < 6 };
+  }
+  const moonPos = () => ({ x: viewW * 0.78, y: Math.max(60, (worldOY + GROUND_Y - 50) * 0.24) });
+  // "AGP" als Morsezeichen: Liste von [an?, Einheiten]
+  const MORSE = (() => {
+    const out = [];
+    for (const ch of ['.-', '--.', '.--.']) {
+      for (const sym of ch) out.push([true, sym === '.' ? 1 : 3], [false, 1]);
+      out.push([false, 2]);   // Buchstabenpause (3 Einheiten insgesamt)
+    }
+    return out;
+  })();
+  function morseOn() {   // alle 20 s einmal, eine Einheit = 0,2 s
+    let u = (Date.now() % 20000) / 200;
+    for (const [on, n] of MORSE) { if (u < n) return on; u -= n; }
+    return false;
+  }
+  const EGG_LINES = ['// TODO: remove before audit', 'if (auditor.isLooking) { behave(); }'];
+
+  // schwarze Katze, die (am Freitag, dem 13.) ab und zu über die Bühne läuft – von rechts nach links
+  function drawCat(x, y, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#05040f';
+    const st = Math.sin(t * 14) * 2.2;
+    ctx.fillRect(-8 + st, -6, 2, 6); ctx.fillRect(-4 - st, -6, 2, 6); ctx.fillRect(5 + st, -6, 2, 6); ctx.fillRect(9 - st, -6, 2, 6);
+    ctx.beginPath(); ctx.ellipse(1, -9, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-11, -14, 4.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-15, -16); ctx.lineTo(-14.5, -22); ctx.lineTo(-11.5, -18); ctx.moveTo(-10.5, -18); ctx.lineTo(-7.5, -22); ctx.lineTo(-7, -16); ctx.fill();
+    ctx.strokeStyle = '#05040f'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(11, -11); ctx.quadraticCurveTo(19, -14, 17 + Math.sin(t * 3) * 2, -24); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-14, -15, 1.6, 1.3); ctx.fillRect(-10.5, -15, 1.6, 1.3);
+    ctx.restore();
+  }
+
+  // Silhouette: Weihnachtsmann im Schlitten mit vier Rentieren, fliegt nach rechts
+  function drawSanta(x, y, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = ctx.strokeStyle = '#0a0920';
+    ctx.lineCap = 'round';
+    // Schlitten: Kufe mit vorderem Bogen, Kasten mit hoher Rückenlehne
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-16, 5); ctx.lineTo(2, 5); ctx.quadraticCurveTo(6, 5, 5, 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-10, 5); ctx.lineTo(-10, 3); ctx.moveTo(-2, 5); ctx.lineTo(-2, 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-15, -4); ctx.lineTo(-13, 3); ctx.lineTo(2, 3); ctx.quadraticCurveTo(4, 0, 2, -2); ctx.lineTo(-11, -1); ctx.closePath(); ctx.fill();
+    // Weihnachtsmann mit Mütze und Sack
+    ctx.beginPath(); ctx.arc(-15, -4, 3.6, 0, Math.PI * 2); ctx.fill();                // Sack
+    ctx.beginPath(); ctx.ellipse(-7, -3, 3.4, 3.8, 0, 0, Math.PI * 2); ctx.fill();      // Körper
+    ctx.beginPath(); ctx.arc(-6.4, -8.2, 2.1, 0, Math.PI * 2); ctx.fill();              // Kopf
+    ctx.beginPath(); ctx.moveTo(-8.4, -9); ctx.quadraticCurveTo(-7, -13, -10.5, -12.5); ctx.lineTo(-4.6, -9.2); ctx.fill();   // Mütze
+    // Zügel zu den Rentieren
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(-5, -4); ctx.quadraticCurveTo(10, -2, 42, -6); ctx.stroke();
+    // vier Rentiere hintereinander, galoppieren versetzt
+    for (let k = 0; k < 4; k++) {
+      const rx = 12 + k * 9, g = Math.sin(t * 9 + k * 1.3), ry = -3 - k * 0.8 + g * 0.7;
+      ctx.beginPath(); ctx.ellipse(rx, ry, 3.6, 1.6, -0.1, 0, Math.PI * 2); ctx.fill();          // Körper
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(rx + 2.5, ry + 0.8); ctx.lineTo(rx + 4.2 + g * 1.2, ry + 3);                     // Vorderbeine
+      ctx.moveTo(rx + 1.6, ry + 0.8); ctx.lineTo(rx + 3 - g * 1.2, ry + 3.2);
+      ctx.moveTo(rx - 2.4, ry + 0.8); ctx.lineTo(rx - 4.2 - g * 1.2, ry + 2.6);                   // Hinterbeine
+      ctx.moveTo(rx - 1.6, ry + 0.8); ctx.lineTo(rx - 3 + g * 1.2, ry + 3);
+      ctx.moveTo(rx + 3, ry - 0.6); ctx.lineTo(rx + 4.4, ry - 3);                                  // Hals
+      ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(rx + 5.2, ry - 3.4, 1.5, 1, 0.2, 0, Math.PI * 2); ctx.fill();   // Kopf
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();                                                                             // Geweih
+      ctx.moveTo(rx + 4.4, ry - 4); ctx.lineTo(rx + 3.4, ry - 6.6); ctx.lineTo(rx + 2.2, ry - 7.2);
+      ctx.moveTo(rx + 3.8, ry - 5.6); ctx.lineTo(rx + 5, ry - 7.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawBackground(cx, theme) {
+    const E = egg();
     const key = theme + ':' + viewH;
     if (!bgGrad || bgGradKey !== key) {
       bgGrad = ctx.createLinearGradient(0, 0, 0, viewH);
@@ -1434,7 +1581,7 @@ function mount(container) {
       }
       ctx.globalAlpha = 1;
       // Mond in der echten, aktuellen Mondphase (Nordhalbkugel: zunehmend rechts beleuchtet), Hof je nach Helligkeit
-      const mx = viewW * 0.78, my = Math.max(60, hz * 0.24), MR = 15;
+      const { x: mx, y: my } = moonPos(), MR = 15;
       const ph = moonPhase(), lit = (1 - Math.cos(ph * Math.PI * 2)) / 2;
       const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 70);
       mg.addColorStop(0, `rgba(254,243,199,${0.28 * (0.15 + 0.85 * lit)})`); mg.addColorStop(1, 'rgba(254,243,199,0)');
@@ -1456,6 +1603,57 @@ function mount(container) {
       ctx.fillStyle = 'rgba(180,140,60,0.25)';
       ctx.beginPath(); ctx.arc(4 * sx, -3, 3.2, 0, Math.PI * 2); ctx.arc(-5 * sx, 5, 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+      // Osterei: angeklickter Mond schickt einen kleinen Haken zurück, der zweimal aufspringt und verblasst
+      const mt = time - moonPing;
+      if (mt >= 0 && mt < 1.4) {
+        const k = mt / 1.4, hop = Math.abs(Math.sin(k * Math.PI * 2.5)) * (1 - k) * 18;
+        ctx.globalAlpha = 1 - k * k;
+        drawCheck(mx - 18 - k * 46, my + 10 + k * 24 - hop, 9, GREEN, '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+      // Osterei an Neujahr: Feuerwerk über der Skyline. Vier versetzte Raketen, jede steigt auf und zerplatzt
+      if (E.newYear) {
+        const COLS = ['253,224,71', '248,113,113', '134,239,172', '147,197,253', '240,171,252', '255,255,255'];
+        for (let slot = 0; slot < 4; slot++) {
+          const P0 = 2.8, tt = time + slot * 0.71, c = Math.floor(tt / P0), u = (tt % P0) / P0, sd = slot * 97 + c * 13;
+          const fx = viewW * (0.08 + hash(sd) * 0.84), fy = 60 + hash(sd + 1) * hz * 0.3, col = COLS[Math.floor(hash(sd + 2) * COLS.length)];
+          if (u < 0.22) {   // Aufstieg mit Funkenschweif
+            const k = u / 0.22, yy = hz - (hz - fy) * (1 - (1 - k) * (1 - k));
+            ctx.strokeStyle = `rgba(${col},0.7)`; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(fx, yy); ctx.lineTo(fx, Math.min(hz, yy + 18)); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.fillRect(fx - 1, yy - 1, 2, 2);
+          } else {   // Explosion: Funken fliegen kreisförmig, sinken ab und verglühen
+            const k = (u - 0.22) / 0.78, r = (40 + hash(sd + 4) * 22) * (1 - (1 - k) ** 3), drop = 20 * k * k, a = (1 - k) ** 1.2;
+            if (k < 0.12) {   // kurzer Lichtblitz
+              const fl = ctx.createRadialGradient(fx, fy, 0, fx, fy, 40);
+              fl.addColorStop(0, `rgba(${col},${0.35 * (1 - k / 0.12)})`); fl.addColorStop(1, `rgba(${col},0)`);
+              ctx.fillStyle = fl; ctx.fillRect(fx - 40, fy - 40, 80, 80);
+            }
+            ctx.strokeStyle = `rgba(${col},${a})`; ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+            ctx.shadowColor = `rgba(${col},${a})`; ctx.shadowBlur = 8;
+            ctx.beginPath();
+            const tips = [];
+            for (let j = 0; j < 28; j++) {
+              const an = j / 28 * Math.PI * 2 + hash(sd + 3), rr2 = r * (0.85 + hash(sd + j * 1.7) * 0.3);
+              const px = fx + Math.cos(an) * rr2, py = fy + Math.sin(an) * rr2 + drop, tl = 9 * (1 - k) + 2;
+              ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(an) * tl, py - Math.sin(an) * tl - 2 * k);
+              tips.push(px, py);
+            }
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            if (Math.sin(time * 40 + slot) > -0.3) for (let j = 0; j < tips.length; j += 2) ctx.fillRect(tips[j] - 0.8, tips[j + 1] - 0.8, 1.6, 1.6);   // glitzernde Spitzen
+          }
+        }
+        ctx.lineCap = 'butt';
+      }
+      // Osterei im Dezember: alle 40 s fliegt der Weihnachtsmann übers Bild, genau vor dem Mond vorbei
+      if (E.xmas) {
+        const st = (time + 20) % 40;   // versetzt zur Katze am Freitag, dem 13.
+        if (st < 8) {
+          const sxp = -70 + st / 8 * (viewW + 140);
+          drawSanta(sxp, my - (sxp - mx) * 0.12 + Math.sin(st * 2) * 2, time);
+        }
+      }
       // ferne Skyline: dunstig und heller (Luftperspektive)
       const p0 = cx * 0.06;
       for (let i = Math.floor(p0 / 46) - 1; i < (p0 + viewW) / 46 + 2; i++) {
@@ -1467,7 +1665,7 @@ function mount(container) {
         // Anzahl aus der Gebäudegröße, nicht aus Bildschirmkoordinaten: sonst kippt durch Rundung mal eine Spalte rein/raus
         const rows = Math.ceil((h - 14) / 9), cols = Math.ceil((w - 9) / 7);
         for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) if (hash(i * 53 + r * 7.3 + c * 1.9 + 500) > 0.86) ctx.fillRect(x + 4 + c * 7, hz - h + 8 + r * 9, 3, 4);
+          for (let c = 0; c < cols; c++) if (hash(i * 53 + r * 7.3 + c * 1.9 + 500) > (E.night ? 0.985 : 0.86)) ctx.fillRect(x + 4 + c * 7, hz - h + 8 + r * 9, 3, 4);
         }
       }
       // nahe Skyline: Dachaufbauten, Schattenseite, warme und kühle Fenster
@@ -1483,6 +1681,12 @@ function mount(container) {
         // Licht von links: helle Kante links, Schattenseite rechts
         ctx.fillStyle = '#100d30'; ctx.fillRect(x + w * 0.72, top, w * 0.28, h);
         ctx.fillStyle = 'rgba(196,181,253,0.18)'; ctx.fillRect(x, top, 2, h); ctx.fillRect(x, top, w, 2);
+        if (E.winter) {   // Januar: Schnee auf den Dächern
+          ctx.fillStyle = 'rgba(241,245,249,0.85)';
+          rr(x - 1, top - 2.5, w + 2, 4, 2); ctx.fill();
+          if (roof > 0.75) { rr(x + 7, top - 16, w - 14, 3.5, 1.5); ctx.fill(); }
+          else if (roof > 0.5) { rr(x + 5, top - 15, 18, 3, 1.5); ctx.fill(); }
+        }
         // Flugwarnlicht auf hohen Antennen
         if (roof > 0.75 && Math.sin(time * 3 + i) > 0.3) {
           ctx.fillStyle = 'rgba(248,113,113,0.35)'; ctx.beginPath(); ctx.arc(x + w / 2, top - 41, 5, 0, Math.PI * 2); ctx.fill();
@@ -1493,7 +1697,8 @@ function mount(container) {
           for (let col = 0; col < cols; col++) {
             const wx = x + 6 + col * 10, wy = top + 8 + row * 13;
             const r = hash(i * 31 + row * 4.7 + col * 1.3);   // nur Gebäude/Zeile/Spalte, sonst flackert es beim Scrollen
-            ctx.fillStyle = r > 0.66 ? (r > 0.93 ? 'rgba(186,230,253,0.6)' : 'rgba(253,224,71,0.62)') : 'rgba(40,34,96,0.9)';
+            const litW = E.night ? r > 0.975 : r > 0.66;   // nachts (22–6 Uhr) brennt kaum noch Licht
+            ctx.fillStyle = litW ? (r > 0.93 ? 'rgba(186,230,253,0.6)' : 'rgba(253,224,71,0.62)') : 'rgba(40,34,96,0.9)';
             ctx.fillRect(wx, wy, 5, 7);
           }
         }
@@ -1545,6 +1750,95 @@ function mount(container) {
       ctx.fillRect(0, hz, viewW, 50);
       ctx.fillStyle = '#433d9a'; ctx.fillRect(0, hz, viewW, 3);              // Sims, oben angestrahlt
       ctx.fillStyle = 'rgba(10,8,32,0.5)'; ctx.fillRect(0, hz + 3, viewW, 4); // Schatten unter dem Sims
+      if (E.xmas) {
+        for (let i = Math.floor(p2 / 240) - 1; i < (p2 + viewW) / 240 + 1; i++) {
+          const x = i * 240 - p2;
+          if (hash(i + 9) > 0.8) {   // Dezember: kleiner Weihnachtsbaum mit Lichterkette vor der Brüstung
+            const bx = x + 70;
+            ctx.save(); ctx.translate(bx, gy); ctx.scale(1.8, 1.8); ctx.translate(-bx, -gy);   // gut 70 px hoch
+            // Topf und Stamm
+            ctx.fillStyle = '#4a2a12'; ctx.fillRect(bx - 1.6, gy - 10, 3.2, 5);
+            const pot = ctx.createLinearGradient(bx - 5, 0, bx + 5, 0);
+            pot.addColorStop(0, '#dc6b4a'); pot.addColorStop(0.5, '#b4472a'); pot.addColorStop(1, '#7c2d12');
+            ctx.fillStyle = pot;
+            ctx.beginPath(); ctx.moveTo(bx - 5, gy - 6); ctx.lineTo(bx + 5, gy - 6); ctx.lineTo(bx + 3.8, gy); ctx.lineTo(bx - 3.8, gy); ctx.fill();
+            ctx.fillStyle = '#e07a57'; ctx.fillRect(bx - 5.6, gy - 7, 11.2, 1.6);
+            // Etagen mit hängenden, gewellten Zweigspitzen; Licht von links
+            const tiers = [[gy - 8, 15, 14], [gy - 17, 12, 13], [gy - 25, 9, 11], [gy - 32, 6, 9]];
+            const leaf = ctx.createLinearGradient(bx - 15, 0, bx + 15, 0);
+            leaf.addColorStop(0, '#2f9e55'); leaf.addColorStop(0.45, '#17803d'); leaf.addColorStop(1, '#0d4f26');
+            tiers.forEach(([ty, tw, th2], t) => {
+              const tier = new Path2D();
+              tier.moveTo(bx, ty - th2);
+              tier.quadraticCurveTo(bx - tw * 0.45, ty - th2 * 0.45, bx - tw, ty);
+              const n = 4;
+              for (let k = 0; k < n; k++) {
+                const x0 = bx - tw + (2 * tw) * k / n, x1 = bx - tw + (2 * tw) * (k + 1) / n;
+                tier.quadraticCurveTo((x0 + x1) / 2, ty + 2.2, x1, ty);
+              }
+              tier.quadraticCurveTo(bx + tw * 0.45, ty - th2 * 0.45, bx, ty - th2);
+              ctx.fillStyle = leaf; ctx.fill(tier);
+              ctx.strokeStyle = 'rgba(6,40,20,0.6)'; ctx.lineWidth = 0.5; ctx.stroke(tier);
+              // Schatten der Etage darüber
+              if (t < tiers.length - 1) {
+                ctx.fillStyle = 'rgba(4,30,14,0.35)';
+                ctx.beginPath(); ctx.ellipse(bx, tiers[t + 1][0] + 1.2, tiers[t + 1][1] * 0.9, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+              }
+              // helle Nadelkante links oben
+              ctx.strokeStyle = 'rgba(134,239,172,0.35)'; ctx.lineWidth = 0.7;
+              ctx.beginPath(); ctx.moveTo(bx - 0.5, ty - th2 + 1); ctx.quadraticCurveTo(bx - tw * 0.45, ty - th2 * 0.45, bx - tw + 1, ty - 0.5); ctx.stroke();
+              // Girlande quer über die Etage
+              ctx.strokeStyle = 'rgba(250,204,21,0.75)'; ctx.lineWidth = 0.6;
+              ctx.beginPath(); ctx.moveTo(bx - tw * 0.7, ty - th2 * 0.3); ctx.quadraticCurveTo(bx, ty - th2 * 0.05, bx + tw * 0.7, ty - th2 * 0.38); ctx.stroke();
+            });
+            // Kugeln mit Glanzpunkt
+            for (let k = 0; k < 7; k++) {
+              const [ty, tw] = tiers[k % 4];
+              const kx = bx + (hash(i * 5 + k + 70) * 2 - 1) * tw * 0.65, ky = ty - 1.5 - hash(i * 3 + k + 71) * 3;
+              ctx.fillStyle = ball(kx, ky, 1.5, '#ffffff', ['#ef4444', '#facc15', '#60a5fa', '#e879f9'][k % 4], '#1e1b4b');
+              ctx.beginPath(); ctx.arc(kx, ky, 1.5, 0, Math.PI * 2); ctx.fill();
+            }
+            // Lichterkette: warme Punkte mit weichem Schein, funkeln versetzt
+            for (let k = 0; k < 12; k++) {
+              const tw0 = Math.sin(time * 2.2 + k * 2.3);
+              if (tw0 < -0.3) continue;
+              const [ty, tw, th2] = tiers[k % 4];
+              const f = hash(i * 11 + k + 80);
+              const lx = bx + (f * 2 - 1) * tw * 0.8, ly = ty - 1 - (1 - Math.abs(f * 2 - 1)) * th2 * 0.55;
+              const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, 3);
+              lg.addColorStop(0, `rgba(254,240,138,${0.55 * (0.5 + tw0 / 2)})`); lg.addColorStop(1, 'rgba(254,240,138,0)');
+              ctx.fillStyle = lg; ctx.fillRect(lx - 3, ly - 3, 6, 6);
+              ctx.fillStyle = '#fffbeb'; ctx.fillRect(lx - 0.5, ly - 0.5, 1, 1);
+            }
+            // Geschenke darunter, erst ab Heiligabend: Anzahl, Größe, Farbe und Platz je Baum zufällig (fest pro Pfeiler)
+            const nG = E.gifts ? 1 + Math.floor(hash(i + 31) * 3) : 0;
+            for (let k = 0; k < nG; k++) {
+              const h0 = hash(i * 13 + k * 5.7 + 40);
+              const gw = 5 + hash(i * 7 + k + 41) * 4, gh = 4 + hash(i * 3 + k + 42) * 3;
+              const gx = bx - 15 + h0 * 26 - gw / 2;
+              const [box, rib] = [['#dc2626', '#fde047'], ['#2563eb', '#f8fafc'], ['#16a34a', '#fca5a5'], ['#facc15', '#dc2626'], ['#a855f7', '#fde047']][Math.floor(hash(i + k * 9 + 43) * 5)];
+              ctx.fillStyle = box; ctx.fillRect(gx, gy - gh, gw, gh);
+              ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(gx + gw * 0.7, gy - gh, gw * 0.3, gh);   // Schattenseite
+              ctx.fillStyle = rib; ctx.fillRect(gx + gw / 2 - 0.5, gy - gh, 1, gh); ctx.fillRect(gx, gy - gh * 0.6, gw, 0.9);
+              ctx.beginPath(); ctx.ellipse(gx + gw / 2 - 1.2, gy - gh - 0.8, 1.2, 0.8, 0, 0, Math.PI * 2); ctx.ellipse(gx + gw / 2 + 1.2, gy - gh - 0.8, 1.2, 0.8, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            // Stern mit Schein auf der Spitze
+            const sy0 = gy - 42;
+            const sh = ctx.createRadialGradient(bx, sy0, 0, bx, sy0, 7);
+            sh.addColorStop(0, 'rgba(253,224,71,0.5)'); sh.addColorStop(1, 'rgba(253,224,71,0)');
+            ctx.fillStyle = sh; ctx.fillRect(bx - 7, sy0 - 7, 14, 14);
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 1.4 : 3.4;
+              ctx.lineTo(bx + Math.cos(a) * r, sy0 + Math.sin(a) * r);
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 0.4; ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
     } else if (theme === 1) {
       // Serverraum mit blinkenden LEDs: hintere Reihe im Dunkeln, vordere Racks mit Rundung
       const p0 = cx * 0.2;
@@ -1587,8 +1881,9 @@ function mount(container) {
         for (let u = 0; u < 22; u++) {
           const yy = gy - 224 + u * 10;
           ctx.strokeRect(x + 4, yy, 52, 8);
-          const on = Math.sin(time * (2 + hash(i * 9 + u) * 6) + u) > 0.2;
-          ctx.fillStyle = on ? (hash(i + u) > 0.85 ? '#f97316' : '#22c55e') : '#064e3b';
+          const morse = u === 7 && ((i % 5) + 5) % 5 === 2;   // Osterei: diese LED morst "AGP", alle 20 s
+          const on = morse ? morseOn() : Math.sin(time * (2 + hash(i * 9 + u) * 6) + u) > 0.2;
+          ctx.fillStyle = morse ? (on ? '#fef3c7' : '#1c1917') : on ? (hash(i + u) > 0.85 ? '#f97316' : '#22c55e') : '#064e3b';
           ctx.fillRect(x + 46, yy + 3, 3, 2);
           ctx.fillStyle = on ? '#60a5fa' : '#1e3a8a';
           ctx.fillRect(x + 40, yy + 3, 3, 2);
@@ -1680,6 +1975,19 @@ function mount(container) {
       // abdunkeln, damit Spielfiguren vor den bunten Regalen gut lesbar bleiben
       ctx.fillStyle = 'rgba(28,16,8,0.55)';
       ctx.fillRect(0, 0, viewW, gy);
+      if (E.halloween) {   // letzte Oktoberwoche: leuchtende Kürbisse oben auf manchen Regalen
+        for (let i = Math.floor(p1 / 130) - 1; i < (p1 + viewW) / 130 + 2; i++) {
+          if (hash(i + 600) < 0.45) continue;
+          const kx = i * 130 - p1 + 30 + hash(i + 601) * 60, ky = gy - 249;
+          ctx.fillStyle = ball(kx, ky, 10, '#fdba74', '#ea580c', '#9a3412');
+          ctx.beginPath(); ctx.ellipse(kx, ky, 11, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#3f6212'; ctx.fillRect(kx - 1, ky - 12, 2.4, 4);
+          ctx.fillStyle = `rgba(254,240,138,${0.75 + 0.25 * Math.sin(time * 9 + i)})`;
+          ctx.beginPath(); ctx.moveTo(kx - 6, ky - 1); ctx.lineTo(kx - 3, ky - 5); ctx.lineTo(kx - 1, ky - 1);
+          ctx.moveTo(kx + 1, ky - 1); ctx.lineTo(kx + 3, ky - 5); ctx.lineTo(kx + 6, ky - 1);
+          ctx.moveTo(kx - 6, ky + 2); ctx.lineTo(kx + 6, ky + 2); ctx.lineTo(kx + 3, ky + 5.5); ctx.lineTo(kx, ky + 3.5); ctx.lineTo(kx - 3, ky + 5.5); ctx.fill();
+        }
+      }
       // Pendelleuchten mit warmem Lichtkegel
       const pl = cx * 0.35;
       for (let i = Math.floor(pl / 320) - 1; i < (pl + viewW) / 320 + 2; i++) {
@@ -1760,7 +2068,7 @@ function mount(container) {
       ctx.textAlign = 'left';
       const tt = time / 3.2, seed = Math.floor(tt), ph = tt - seed;
       if (state !== 'title' && hash(seed + 70) >= 0.7) {   // nur im Spiel, in ~30 % der Takte, also etwa alle 10 s
-        const line = CODE_LINES[Math.floor(hash(seed + 71) * CODE_LINES.length)];
+        const line = hash(seed + 74) > 0.88 ? EGG_LINES[Math.floor(hash(seed + 75) * 2)] : CODE_LINES[Math.floor(hash(seed + 71) * CODE_LINES.length)];
         const n = Math.min(line.length, Math.floor(line.length * ph * 3));
         const a = Math.min(1, ph * 4) * Math.min(1, (1 - ph) * 3);
         const lx = 20 + hash(seed + 72) * Math.max(0, viewW - 40 - line.length * 8);
@@ -1771,6 +2079,10 @@ function mount(container) {
         ctx.shadowBlur = 0;
       }
       ctx.textAlign = 'center';
+    }
+    if (E.fri13) {   // Freitag, der 13.: alle 40 s kreuzt eine schwarze Katze den Weg
+      const ct = time % 40;
+      if (ct < 9) drawCat(viewW + 30 - ct / 9 * (viewW + 60), gy, time);
     }
     // Vignette: Ränder leicht abdunkeln, lenkt den Blick zur Mitte
     ctx.fillStyle = grad('vig', () => {
@@ -2196,7 +2508,7 @@ function mount(container) {
   // Zeichnen: Gegenstände
   // ---------------------------------------------------------------------------
   function drawItem(it) {
-    const bob = Math.sin(it.t * 3) * 3;
+    const bob = it.held ? 0 : Math.sin(it.t * 3) * 3;   // held: in der Hand, ohne Schweben (und Tasse ohne Henkel)
     const x = it.x, y = it.y + bob;
     if (it.type === 'point') {
       // Compliance-Punkt: echte Münze mit Rand, dreht sich ganz herum (vorn Haken, hinten AGP-Logo)
@@ -2243,7 +2555,7 @@ function mount(container) {
       // Kaffeetasse als Zylinder: schattierter Körper, ovaler Rand, Kaffee mit Crema, Henkel, Dampf
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(Math.sin(it.t * 2.2) * 0.06);
+      if (!it.held) ctx.rotate(Math.sin(it.t * 2.2) * 0.06);
       // Dampf: weiche Wölkchen steigen auf, schlängeln sich, werden größer und lösen sich auf
       for (let k = 0; k < 7; k++) {
         const ph = (it.t * 0.55 + k / 7) % 1;
@@ -2258,6 +2570,7 @@ function mount(container) {
         ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
       }
       // Henkel: D-förmige Schlaufe mit Loch (Außen- minus Innenkontur), Ansätze stecken hinter dem Körper
+      if (!it.held) {
       const handle = new Path2D();
       handle.moveTo(5.8, -4.6);
       handle.bezierCurveTo(13.2, -5.6, 13.2, 6.0, 5.6, 5.0);
@@ -2271,6 +2584,7 @@ function mount(container) {
       ctx.fillStyle = hg; ctx.fill(handle, 'evenodd');
       ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(8.4, -4.4); ctx.bezierCurveTo(10.8, -4.2, 11.5, -1.2, 11.3, 0.6); ctx.stroke();
+      }
       // Körper: Seiten leicht konisch, unten runder Boden, oben die vordere Randhälfte
       const body = new Path2D();
       body.moveTo(-8, -7);
@@ -2367,7 +2681,8 @@ function mount(container) {
   // ---------------------------------------------------------------------------
   // Zeichnen: AGPMan
   // ---------------------------------------------------------------------------
-  function drawHero(cx, by, face, sx, sy, run, moving, blink, scaleAll = 1, shootT = 0, airborne = false) {
+  // pose: { sit, drink: 0..1 (Tasse zum Mund) } oder { watch: true } für die Leerlauf-Ostereier
+  function drawHero(cx, by, face, sx, sy, run, moving, blink, scaleAll = 1, shootT = 0, airborne = false, pose = null) {
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(face * sx * scaleAll, sy * scaleAll);
@@ -2377,7 +2692,7 @@ function mount(container) {
     // Umhang (hinter dem Körper)
     const fl = Math.sin(time * 9 + run) * (moving || airborne ? 3 : 1.2);
     const lift = moving ? 6 : airborne ? 4 : 0;
-    ctx.fillStyle = '#5b21b6';
+    ctx.fillStyle = goldCape ? '#b45309' : '#5b21b6';
     ctx.beginPath();
     ctx.moveTo(-6, -35);
     ctx.quadraticCurveTo(-14 - lift, -24 + fl, -17 - lift * 1.6, -6 + fl * 0.6 - lift);
@@ -2385,7 +2700,7 @@ function mount(container) {
     ctx.lineTo(4, -34);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = VIOLET;
+    ctx.fillStyle = goldCape ? GOLD : VIOLET;
     ctx.beginPath();
     ctx.moveTo(-5, -35);
     ctx.quadraticCurveTo(-11 - lift, -24 + fl, -14 - lift * 1.6, -7 + fl * 0.6 - lift);
@@ -2432,6 +2747,7 @@ function mount(container) {
     // Beine: Laufzyklus mit Kniebeugung, im Sprung ein Bein angezogen
     const legPose = i => {
       // Sprung: Unterschenkel nur leicht gebeugt, sonst verdeckt der Stiefel ihn und der Fuß wirkt abgelöst
+      if (pose && pose.sit) return i ? [1.5, 0.12] : [1.35, 0];   // sitzt: Oberschenkel waagrecht, Unterschenkel hängen
       if (airborne) return i ? [0.5, 0.3] : [-0.3, -0.5];
       if (!moving) return i ? [0.14, 0.1] : [-0.14, -0.1];
       const ph = run + i * Math.PI;
@@ -2441,7 +2757,7 @@ function mount(container) {
     for (const i of [1, 0]) {                         // abgewandtes Bein zuerst
       const [t1, t2] = legPose(i);
       const f = limb(i ? 3.2 : -2.8, -13.5, t1, 6.4, t2, 6.6, 5.2, 4.4, i ? '#3730a3' : '#4338ca', 3);
-      boot(f, airborne ? 0.25 : moving ? t2 * 0.35 : 0);   // in der Luft zeigen die Zehen leicht nach unten
+      boot(f, pose && pose.sit ? 0.1 : airborne ? 0.25 : moving ? t2 * 0.35 : 0);   // in der Luft zeigen die Zehen leicht nach unten
     }
 
     // Arme: Oberarm + Unterarm, schwingen gegenläufig zu den Beinen
@@ -2458,6 +2774,7 @@ function mount(container) {
     // (zeigt beim Werfen nach vorn, die Hand ragt dann vor dem Körper heraus)
     glove(shootT > 0
       ? limb(6, -32, 1.45, 6, 1.6, 6, 4.4, 3.8, '#3730a3')
+      : pose && pose.sit ? limb(6, -32, 0.1, 6, 0.6, 5.6, 4.4, 3.8, '#3730a3')
       : limb(6, -32, (airborne ? 0.9 : 0.2) + sw, 6, (airborne ? 1.6 : 0.55) + sw, 5.6, 4.4, 3.8, '#3730a3'), shootT > 0 ? 2.9 : 2.6);
 
     // Körper: breite Schultern, schmale Taille
@@ -2502,7 +2819,21 @@ function mount(container) {
     ctx.restore();
 
     // vorderer Arm (die zugewandte Schulter)
-    glove(limb(-6.4, -32, (airborne ? -0.7 : -0.15) - sw, 6, (airborne ? -0.2 : 0.35) - sw, 5.6, 4.4, 3.8, '#4338ca'), 2.6);
+    let mug = null;
+    if (pose && pose.drink !== undefined) {
+      // hält eine Tasse vor der Brust und hebt sie ab und zu an den Mund
+      const d = pose.drink;
+      const h = limb(-6.4, -32, 0.5 + d * 0.8, 6, 1.9 + d * 0.9, 5.6, 4.4, 3.8, '#4338ca');
+      glove(h, 2.6);
+      mug = { x: h.x + 3.2, y: h.y - 1.5, a: -d * 0.6 };   // Tasse erst nach dem Kopf zeichnen, sie liegt davor
+    } else if (pose && pose.watch) {
+      // hebt das Handgelenk und schaut auf die Uhr
+      const h = limb(-6.4, -32, 0.75, 6, 2.15, 5.6, 4.4, 3.8, '#4338ca');
+      glove(h, 2.6);
+      ctx.fillStyle = GOLD; ctx.fillRect(h.x - 4.6, h.y - 2.2, 2.2, 4.4);
+    } else {
+      glove(limb(-6.4, -32, (airborne ? -0.7 : -0.15) - sw, 6, (airborne ? -0.2 : 0.35) - sw, 5.6, 4.4, 3.8, '#4338ca'), 2.6);
+    }
 
     // Kopf
     ctx.fillStyle = '#f2c6a0';
@@ -2522,6 +2853,56 @@ function mount(container) {
     ctx.beginPath();
     ctx.moveTo(-1, -52); ctx.quadraticCurveTo(4, -57, 8, -53); ctx.quadraticCurveTo(4, -54, 2, -51);
     ctx.fill();
+    // Osterei am Nikolaustag: Weihnachtsmütze, sitzt leicht schräg nach hinten auf dem Kopf;
+    // der weiche Zipfel knickt nach hinten ab und hängt mit dem Bommel herunter, schwingt etwas mit
+    if (egg().nikolaus) {
+      const sw2 = fl * 0.35;
+      ctx.save();
+      ctx.translate(0.5, -44); ctx.rotate(-0.12); ctx.translate(-0.5, 44);
+      const cap = ctx.createLinearGradient(-11, -60, 9, -50);
+      cap.addColorStop(0, '#ef4444'); cap.addColorStop(0.55, '#dc2626'); cap.addColorStop(1, '#991b1b');
+      const body = new Path2D();
+      body.moveTo(-7.9, -50.2);
+      body.quadraticCurveTo(-5, -57.5, 1.5, -59.2);                     // Krone vorn
+      body.quadraticCurveTo(7.5, -59.8, 9, -51);                        // rechte Seite zum Rand
+      body.lineTo(-7.9, -50.2);
+      const tip = new Path2D();
+      tip.moveTo(1.5, -59.2);
+      tip.quadraticCurveTo(-7, -61.5, -10.5 + sw2, -56);               // Zipfel knickt nach hinten
+      tip.quadraticCurveTo(-12 + sw2, -53.5, -12.2 + sw2, -51.2);       // hängt herunter
+      tip.quadraticCurveTo(-9.5 + sw2, -54, -5.5, -55.5);
+      tip.quadraticCurveTo(-3, -56.5, -2, -57.5);
+      tip.closePath();
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1;
+      ctx.stroke(tip); ctx.stroke(body);
+      ctx.fillStyle = '#b91c1c'; ctx.fill(tip);                          // Zipfel liegt etwas im Schatten
+      ctx.fillStyle = cap; ctx.fill(body);
+      ctx.strokeStyle = 'rgba(127,29,29,0.55)'; ctx.lineWidth = 0.8;     // Falte am Knick
+      ctx.beginPath(); ctx.moveTo(-1.5, -57.8); ctx.quadraticCurveTo(-4, -56.8, -6, -55.6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(254,202,202,0.5)'; ctx.lineWidth = 0.7;    // Glanz oben
+      ctx.beginPath(); ctx.moveTo(-3.5, -56.5); ctx.quadraticCurveTo(0, -58.6, 4.5, -58.2); ctx.stroke();
+      // Bommel am Zipfelende
+      ctx.fillStyle = ball(-12.2 + sw2, -50.4, 2.3, '#ffffff', '#f1f5f9', '#cbd5e1');
+      ctx.beginPath(); ctx.arc(-12.2 + sw2, -50.4, 2.3, 0, Math.PI * 2); ctx.fill();
+      // Fellrand folgt der Kopfrundung, flauschige Unterkante
+      const fur = ctx.createLinearGradient(0, -53, 0, -47.5);
+      fur.addColorStop(0, '#ffffff'); fur.addColorStop(1, '#d6dbe4');
+      ctx.fillStyle = fur;
+      ctx.beginPath();
+      ctx.moveTo(-9.2, -48.4);
+      ctx.quadraticCurveTo(0.5, -54.2, 10.2, -49.6);
+      ctx.lineTo(10, -46.6);
+      const qb = (t, a, c, b) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b;   // Punkt auf der Unterkanten-Kurve
+      let px0 = 10, py0 = -46.6;
+      for (let k = 1; k <= 6; k++) {                                    // Unterkante in kleinen, flauschigen Bögen
+        const t = k / 6, px = qb(t, 10, 0.5, -9.2), py = qb(t, -46.6, -50.8, -45.4);
+        ctx.quadraticCurveTo((px0 + px) / 2, (py0 + py) / 2 + 1, px, py);
+        px0 = px; py0 = py;
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(30,27,75,0.25)'; ctx.lineWidth = 0.6; ctx.stroke(); ctx.fill();
+      ctx.restore();
+    }
     // Maske
     ctx.fillStyle = INDIGO;
     rr(-6.5, -47, 15.5, 5.6, 2.8); ctx.fill();
@@ -2534,13 +2915,21 @@ function mount(container) {
       ctx.fillRect(0, -44.6, 3.6, 1.2);
       ctx.fillRect(5, -44.6, 3.6, 1.2);
     } else {
-      ctx.beginPath(); ctx.ellipse(2, -44.2, 2, 1.7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(6.8, -44.2, 2, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+      const ey2 = pose && pose.watch ? -43.6 : -44.2;
+      ctx.beginPath(); ctx.ellipse(2, ey2, 2, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(6.8, ey2, 2, 1.7, 0, 0, Math.PI * 2); ctx.fill();
     }
     // Lächeln
     ctx.strokeStyle = '#7c2d12';
     ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(4, -40, 2.4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+    if (mug) {   // Tasse aus den Levels, in der Hand: ohne Henkel und ohne Schweben
+      ctx.save();
+      ctx.translate(mug.x, mug.y); ctx.rotate(mug.a); ctx.scale(0.42, 0.42);
+      drawItem({ type: 'coffee', x: 0, y: 0, t: time, held: true });
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -3163,6 +3552,16 @@ function mount(container) {
     const bottom = viewH - worldOY;
     const th = lv.theme;
     if (lv.goalOpen) drawTestat(lv.goalX);
+    if (lv.room) {   // Schattenarchiv: Messingschild am Eingang, Ausgang rechts
+      ctx.font = '800 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      const sw2 = ctx.measureText('Schattenarchiv').width + 24;
+      const sg = ctx.createLinearGradient(0, GROUND_Y - 170, 0, GROUND_Y - 146);
+      sg.addColorStop(0, '#fde68a'); sg.addColorStop(1, '#b45309');
+      ctx.fillStyle = sg; rr(60, GROUND_Y - 170, sw2, 24, 4); ctx.fill();
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5; ctx.stroke();
+      text('Schattenarchiv', 60 + sw2 / 2, GROUND_Y - 157.5, 13, '#451a03', 'center', null);
+      text('Ausgang →', lv.len - 60, GROUND_Y - 70, 12, '#86efac', 'center');
+    }
     for (const s of lv.solids) {
       if (s.x + s.w < x0 || s.x > x1) continue;
       if (s.type === 'block') drawBlock(s, th);
@@ -3203,9 +3602,22 @@ function mount(container) {
 
     const gy = groundBelow(P.x + P.w / 2, P.y + P.h);
     if (gy !== null) drawShadow(P.x + P.w / 2, gy, gy - (P.y + P.h), 1);
+    const idle = P.still > 10 && state === 'play';   // Osterei: nach 10 s Stillstand schaut er auf die Uhr
     if (!(P.inv > 0 && Math.floor(time * 16) % 2 === 0)) {
       drawHero(P.x + P.w / 2, P.y + P.h, P.face, P.sx, P.sy, P.run,
-               P.onGround && Math.abs(P.vx) > 20, P.blink < 0, 1, P.shootT, !P.onGround);
+               P.onGround && Math.abs(P.vx) > 20, P.blink < 0, 1, P.shootT, !P.onGround, idle ? { watch: true } : null);
+    }
+    if (idle) {
+      ctx.globalAlpha = clamp((P.still - 10) * 3, 0, 1);
+      ctx.font = '700 10px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      const str = 'Prüfung läuft' + '...'.slice(0, 1 + Math.floor(time * 2) % 3), bw = ctx.measureText('Prüfung läuft...').width + 14;
+      const bx = P.x + P.w / 2 - bw / 2, byy = P.y - 34;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; rr(bx, byy, bw, 18, 9); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(P.x + P.w / 2 - 3, byy + 17); ctx.lineTo(P.x + P.w / 2 + 3, byy + 17); ctx.lineTo(P.x + P.w / 2, byy + 22); ctx.fill();
+      ctx.fillStyle = INDIGO_D; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(str, bx + 7, byy + 9.5);
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = 1;
     }
 
     for (const p of particles) {
@@ -3507,6 +3919,24 @@ function mount(container) {
   }
 
   // Pause, Level bestanden, Spiel verloren: abgedunkelte Szene mit Vignette und Glaskarte
+  // Gummistempel: gerahmter Text, schräg; knallt kurz nach dem Erscheinen der Karte auf
+  function drawStamp(x, y, str, color, rot, age) {
+    const k = clamp((age - 0.5) / 0.18, 0, 1);
+    if (k <= 0) return;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1.8 - 0.8 * k, 1.8 - 0.8 * k);
+    ctx.globalAlpha *= k * 0.9;
+    ctx.font = '900 10px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.letterSpacing = '1px';
+    const w = ctx.measureText(str).width + 12;
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6;
+    rr(-w / 2, -9, w, 18, 3); ctx.stroke();
+    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(str, 0, 0.5);
+    ctx.letterSpacing = '0px';
+    ctx.restore();
+  }
+
   function drawCard() {
     const vg = ctx.createRadialGradient(viewW / 2, viewH / 2, 0, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
     vg.addColorStop(0, 'rgba(11,10,38,0.55)'); vg.addColorStop(1, 'rgba(11,10,38,0.88)');
@@ -3584,6 +4014,10 @@ function mount(container) {
       drawItem({ type: 'coffee', x: 0, y: 0, t: time });
       ctx.restore();
     } else drawBadge(mx, iy, state === 'clear');
+    if (state === 'clear') {   // Ostereier: ohne Münzen bzw. ohne Treffer durchs Level
+      if (clearInfo.frugal) drawStamp(x + 62, iy - 6, 'DATENSPARSAM', '#a5b4fc', -0.2, age);
+      if (clearInfo.flawless) drawStamp(x + w - 62, iy - 6, 'ZERO FINDINGS', '#4ade80', 0.2, age + 0.15);
+    }
 
     // Titel gesperrt und leuchtend, schrumpft auf schmalen Karten
     ctx.save();
@@ -3677,6 +4111,12 @@ function mount(container) {
     drawGround({ type: 'ground', x: -20, y: GROUND_Y, w: viewW + 40, h: 400, seed: 1 }, viewH - worldOY, th);
     ctx.restore();
 
+    // Osterei: nach einer Minute ohne Eingabe setzt er sich auf den Aktenschrank und trinkt Kaffee
+    if (performance.now() - lastInput > 60000 && !outroT) {
+      const top = cy - 46, dk = clamp(Math.sin(time * 0.9) * 3 - 1.6, 0, 1);   // ab und zu ein Schluck
+      titleHero.x = viewW / 2; titleHero.y = top - 30;
+      drawHero(viewW / 2 - 4, top + 13.5 * 1.6, 1, 1, 1, 0, false, Math.sin(time * 1.3) > 0.97, 1.6, 0, false, { sit: true, drink: dk });
+    } else {
     // AGPMan springt hin und her über den Aktenschrank, landet, federt und dreht um
     const cyc = time * 0.9;
     const dir = Math.floor(cyc) % 2 ? -1 : 1;
@@ -3690,6 +4130,7 @@ function mount(container) {
     titleHero.x = tx; titleHero.y = cy - jump * 80 - 35;
     drawHero(tx, cy - jump * 80, dir, 1 - jump * 0.08 + squash, 1 + jump * 0.08 - squash,
              time * 12, u < AIR, false, 1.6, 0, jump > 0.05);
+    }
 
     // Gegner: aufgeräumt links und rechts auf der Bühne, weg vom Titeltext
     const savedP = P; P = null;
@@ -3699,6 +4140,19 @@ function mount(container) {
     // Käfer schaut immer in Laufrichtung und dreht an den Wendepunkten um
     drawEnemy({ kind: 'bug', x: viewW / 2 + (130 + Math.sin(time) * 20) * sp, y: cy - 20, w: 28, h: 20, dir: Math.cos(time) < 0 ? -1 : 1, alive: true, t: time, hitT: 0 });
     drawEnemy({ kind: 'checklist', x: viewW / 2 + 200 * sp, y: cy - 36, w: 30, h: 36, hp: 3, maxHp: 3, alive: true, t: time, hitT: 0 });
+    // Osterei AUDIT: Der Prüfer kommt von rechts, stempelt das Logo und geht links wieder hinaus
+    const at = (performance.now() - auditT) / 1000;
+    if (at < 8) {
+      const stopX = viewW / 2 + 120;
+      const bx = at < 2.5 ? viewW + 40 - (viewW + 40 - stopX) * (at / 2.5) : at < 3.6 ? stopX : stopX - (stopX + 60) * ((at - 3.6) / 4.4);
+      if (at > 3.05) stamped = true;
+      const walking = at < 2.5 || at > 3.6;
+      ctx.save();
+      ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.translate(-bx, 0);   // schaut nach links
+      drawBoss({ kind: 'pruefer', x: bx - 23, y: cy - 78, w: 46, h: 78, vx: walking ? 2 : 0, t: walking ? at * 1.4 : 0.31 + (at - 2.5) * 1.3,
+                 hitT: 0, inv: 0, phase: 1, dead: false });
+      ctx.restore();
+    }
     P = savedP;
 
     // Titelblock auf einem weichen Schleier, damit er sich von der Skyline abhebt
@@ -3707,6 +4161,17 @@ function mount(container) {
     scrim.addColorStop(0, 'rgba(11,10,38,0.8)'); scrim.addColorStop(0.6, 'rgba(11,10,38,0.5)'); scrim.addColorStop(1, 'rgba(11,10,38,0)');
     ctx.fillStyle = scrim; ctx.fillRect(0, 0, viewW, top + 150);
     drawWordmark(viewW / 2, top + 16, 56);
+    if (stamped) {   // bleibt bis zum Neuladen
+      ctx.save();
+      ctx.translate(viewW / 2 + Math.min(150, viewW * 0.3), top + 30); ctx.rotate(-0.22);
+      ctx.globalAlpha = 0.85;
+      ctx.font = '900 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.letterSpacing = '2px';
+      const sw2 = ctx.measureText('GEPRÜFT').width + 16;
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.2; rr(-sw2 / 2, -12, sw2, 24, 4); ctx.stroke();
+      ctx.fillStyle = '#ef4444'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GEPRÜFT', 1, 1);
+      ctx.letterSpacing = '0px';
+      ctx.restore();
+    }
     ctx.letterSpacing = '3px';
     text('DER COMPLIANCE-HELD', viewW / 2, top + 58, 13, INDIGO_L, 'center', null);
     ctx.letterSpacing = '0px';
@@ -3870,6 +4335,12 @@ function mount(container) {
   // sonst bei der ersten Interaktion irgendwo auf der Seite – Browser erlauben Ton erst nach einer Geste.
   audioInit();
   for (const t of ['pointerdown', 'keydown', 'touchend']) on(document, t, audioInit, { capture: true, passive: true });
+  if (!greeted) {
+    greeted = true;
+    console.log('%c AGPMan %c Compliance-Held gesucht? Wir stellen ein.',
+      'background:#4f46e5;color:#fff;font-weight:900;padding:2px 6px;border-radius:4px',
+      'color:#4f46e5;font-weight:700');
+  }
 
   function destroy() {
     cancelAnimationFrame(raf);
